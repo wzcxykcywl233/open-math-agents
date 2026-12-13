@@ -2,13 +2,13 @@ import OMAReductions.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1_H2_
 import Mathlib
 
 /-!
-# Paying for odd sizes at the last pair
+# Odd matchings and compression with two independent words
 
 A shortest odd obstruction to two-colouring has odd cardinality. Each
 even step in the colouring argument is therefore free. The actual
 prefix still pays for every rank drop. Earlier words are reused to
 price pairs without imposing a prefix relation.
-Based on sections 51–55 of cerny-proof-notes by @wzcxykcywl233.
+Based on sections 51–56 of cerny-proof-notes by @wzcxykcywl233.
 The matching argument uses the short fiber bound of the parent.
 -/
 namespace LongReturns
@@ -1043,6 +1043,11 @@ end LongReturns.OddPrices
 namespace LongReturns.SplitWindow
 open ChromaticFive
 variable {α Q : Type}
+theorem relax {M : DFA α Q} {k B C : ℕ} (p : PairIn M k B) (bc : B≤C) : PairIn M k C := by
+  intro t ti
+  obtain ⟨i,j,ne,w,wl,we⟩ := p t ti
+  exact ⟨i,j,ne,w,wl.trans bc,we⟩
+
 theorem inc {M : DFA α Q} {B C : ℕ} {x y : Q} (p : Cheap M B x y) (bc : B≤C) : Cheap M C x y := by
   obtain ⟨w,wl,we⟩ := p
   exact ⟨w,wl.trans bc,we⟩
@@ -2336,43 +2341,3017 @@ theorem eleven (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 11≤Fintype.card Q
 
 end LongReturns.Projected55
 
+
+namespace LongReturns.Window54
+open Finset
+def cap (q n : ℕ) := if n<q then (q-1)^2-1 else (n-1)^2
+
+theorem line (q n : ℕ) (lo : 2≤q) (ge : q≤n) :
+    (q-1)^2+2*(q-1)*(n-q)≤cap q n := by
+  rw [cap,if_neg (not_lt.mpr ge)]
+  have e : n-1=q-1+(n-q) := by omega
+  rw [e]
+  nlinarith
+
+end LongReturns.Window54
+
+/- A common vertex gives one affine constraint in any rank.
+Adapted from the short fiber collision argument of @neiam00. -/
+namespace LongReturns.CommonCore
+open Finset ChromaticFive
+
+theorem breakCount {α Q : Type*} [Fintype Q] (m : ℕ) (hm : 0 < m) (M : DFA α Q) (hsync : M.IsSynchronizing)
+    (f : Q → ℚ) (e : Fin m → Q) (nz : ∀ q,f q≠0) :
+    ∃ v : List α,v.length ≤ Fintype.card Q-1 ∧ (∑ i,f (M.evalFrom (e i) v))≠0 := by
+  classical
+  have hn : (m:ℚ) ≠ 0 := by exact_mod_cast hm.ne'
+  let Z : (Fin m → ℚ) →ₗ[ℚ] ℚ := ∑ i : Fin m, LinearMap.proj i
+  have Z_apply (g : Fin m → ℚ) : Z g = ∑ i, g i := by simp [Z]
+  let H : Submodule ℚ (Q → ℚ) := LinearMap.ker (Z.comp (LinearMap.funLeft ℚ ℚ e))
+  have memH (x : Q → ℚ) : x ∈ H ↔ ∑ i : Fin m, x (e i) = 0 := by
+    change Z (LinearMap.funLeft ℚ ℚ e x) = 0 ↔ _
+    rw [Z_apply]
+    rfl
+  let orbit (v : List α) := fun q => f (M.evalFrom q v)
+  let V (k : ℕ) : Submodule ℚ (Q → ℚ) :=
+    Submodule.span ℚ {x | ∃ (w : List α), w.length ≤ k ∧ x = orbit w}
+  have gen (w : List α) {k} (hw : w.length ≤ k) : orbit w ∈ V k :=
+    Submodule.subset_span ⟨w, hw, rfl⟩
+  have mono {j k : ℕ} (h : j ≤ k) : V j ≤ V k := by
+    apply Submodule.span_mono
+    rintro _ ⟨w, hl, rfl⟩
+    exact ⟨w, hl.trans h, rfl⟩
+  have dim0 : 1 ≤ Module.finrank ℚ (V 0) := by
+    let x : V 0 := ⟨orbit [],gen [] le_rfl⟩
+    have pos : x ≠ 0 := fun he => nz (e ⟨0,hm⟩) (congrFun (congrArg Subtype.val he) (e ⟨0,hm⟩))
+    let _ : Nontrivial (V 0) := ⟨x,0,pos⟩
+    exact Module.finrank_pos
+  have Hne : H ≠ ⊤ := by
+    intro eq
+    have hmem : (fun _ : Q => (1 : ℚ)) ∈ H := eq ▸ Submodule.mem_top
+    have hzero := (memH _).mp hmem
+    simp [hm.ne'] at hzero
+  have dimH := Submodule.finrank_lt_finrank_of_lt (lt_top_iff_ne_top.mpr Hne)
+  rw [finrank_top, Module.finrank_pi] at dimH
+  obtain ⟨r, z, hz⟩ := hsync
+  have escape : orbit r ∉ H := by
+    intro h
+    have hzero := (memH _).mp h
+    simp [orbit,hz,hn,nz z] at hzero
+  have ex : ∃ k : ℕ, ¬ V k ≤ H :=
+    ⟨r.length, fun h => escape (h (gen r le_rfl))⟩
+  let d := Nat.find ex
+  have bad : ¬ V d ≤ H := Nat.find_spec ex
+  have good {j : ℕ} (hj : j < d) : V j ≤ H := by
+    by_contra h
+    exact Nat.find_min ex hj h
+  have strict {j : ℕ} (hj : j < d) : V j < V (j + 1) := by
+    refine lt_of_le_of_ne (mono (by omega)) fun eq => ?_
+    let T (a : α) := LinearMap.funLeft ℚ ℚ (fun q => M.step q a)
+    have step (a : α) (x : Q → ℚ) (hx : x ∈ V j) : T a x ∈ V j := by
+      have incl : (V j).map (T a) ≤ V (j+1) := by
+        rw [Submodule.map_span_le]
+        rintro _ ⟨w, hl, rfl⟩
+        exact gen (a :: w) (by simp; omega)
+      rw [← eq] at incl
+      exact incl ⟨x, hx, rfl⟩
+    have all (w : List α) : orbit w ∈ V j := by
+      induction w with
+      | nil => exact gen [] (by simp)
+      | cons a w ih => exact step a _ ih
+    exact escape (good hj (all r))
+  have dim (j : ℕ) (hj : j ≤ d) : 1 + j ≤ Module.finrank ℚ (V j) := by
+    induction j with
+    | zero => simpa using dim0
+    | succ j ih =>
+      have h := ih (by omega)
+      have h' := Submodule.finrank_lt_finrank_of_lt (strict (show j < d by omega))
+      omega
+  have dlen : d ≤ Fintype.card Q-1 := by
+    by_cases hd : d = 0
+    · simp [hd]
+    have hl := dim (d-1) (by omega)
+    have hr := Submodule.finrank_mono (good (show d-1 < d by omega))
+    omega
+  have witness : ∃ (w : List α), w.length ≤ d ∧ orbit w ∉ H := by
+    by_contra! h
+    apply bad
+    apply Submodule.span_le.mpr
+    rintro _ ⟨w, hl, rfl⟩
+    exact h w hl
+  obtain ⟨w, hw, hbad⟩ := witness
+  exact ⟨w,hw.trans dlen,fun h => hbad ((memH _).mpr h)⟩
+end LongReturns.CommonCore
+/- If every singleton and edge is missed by a maximum independent set,
+Hall's inequality on any nonempty independent set has a spare vertex. -/
+namespace LongReturns.Seven56
+open Finset CommonCore
+variable {I : Type} [DecidableEq I]
+
+def Miss (R : I→I→Prop) (k : ℕ) (U : Finset I) :=
+  ∀ i∈U,∀ j∈U,R i j → ∃ Y : Finset I,Y⊆U ∧ Y.card=k ∧ Independent R Y ∧ i∉Y ∧ j∉Y
+
+open scoped Classical in
+noncomputable def extN (R : I→I→Prop) (U A : Finset I) :=
+  U.filter (fun j => ∃ i∈A,i≠j ∧ R i j)
+
+theorem edges (R : I→I→Prop) (U A : Finset I) (j : I) :
+    j∈extN R U A ↔ j∈U ∧ ∃ i∈A,i≠j ∧ R i j := by
+  classical
+  simp [extN]
+
+set_option maxHeartbeats 1000000 in
+theorem strictHall (R : I→I→Prop) (sym : ∀ i j,R i j → R j i) (refl : ∀ i,R i i)
+    (k : ℕ) (U : Finset I)
+    (cap : ∀ X : Finset I,X⊆U → Independent R X → X.card≤k)
+    (avoid : Miss R k U)
+    (A : Finset I) (sub : A⊆U) (ind : Independent R A) (pos : A.Nonempty) :
+    A.card < (extN R U A).card := by
+  classical
+  induction A using Finset.strongInductionOn with
+  | _ A ih =>
+    obtain ⟨i,hi⟩:=pos
+    have iu:=sub hi
+    obtain ⟨j,ju,ne,adj⟩ : ∃ j∈U,i≠j ∧ R i j := by
+      by_contra! no
+      obtain ⟨Z,zu,zc,zi,out,_⟩:=avoid i iu i iu (refl i)
+      have mix : Independent R (insert i Z) := by
+        intro a ha b hb h
+        rcases mem_insert.mp ha with rfl|aZ <;> rcases mem_insert.mp hb with rfl|bZ
+        · exact (h rfl).elim
+        · exact no b (zu bZ) h
+        · exact fun e => no a (zu aZ) h.symm (sym _ _ e)
+        · exact zi a aZ b bZ h
+      have big:=cap _ (insert_subset iu zu) mix
+      rw [card_insert_of_notMem out,zc] at big
+      omega
+    obtain ⟨Y,yu,yc,yi,out,miss⟩:=avoid i iu j ju adj
+    let N := extN R U
+    have le : A∩Y⊂A := ssubset_of_subset_of_ne inter_subset_left (by
+      intro eq; exact out (mem_inter.mp (show i∈A∩Y from by rw [eq];exact hi)).2)
+    have mixed : Independent R (A∪(Y\N A)) := by
+      intro x hx y hy h
+      rcases mem_union.mp hx with ax|bx <;> rcases mem_union.mp hy with ay|by'
+      · exact ind x ax y ay h
+      · obtain ⟨t,m⟩:=mem_sdiff.mp by'
+        exact fun xy => m ((edges _ _ _ _).mpr ⟨yu t,x,ax,h,xy⟩)
+      · obtain ⟨t,m⟩:=mem_sdiff.mp bx
+        exact fun xy => m ((edges _ _ _ _).mpr ⟨yu t,y,ay,h.symm,sym _ _ xy⟩)
+      · exact yi x (mem_sdiff.mp bx).1 y (mem_sdiff.mp by').1 h
+    have room:=cap _ (union_subset sub (sdiff_subset.trans yu)) mixed
+    have inside : N (A∩Y)⊆N A\Y := by
+      intro t ht
+      obtain ⟨tu,x,hx,ne',ed⟩:=(edges _ _ _ _).mp ht
+      obtain ⟨ax,yx⟩:=mem_inter.mp hx
+      exact mem_sdiff.mpr ⟨(edges _ _ _ _).mpr ⟨tu,x,ax,ne',ed⟩,fun h => yi _ yx _ h ne' ed⟩
+    have low : (A∩Y).card < (N A\Y).card := by
+      by_cases e : (A∩Y).Nonempty
+      · exact lt_of_lt_of_le (ih _ le (le.le.trans sub)
+          (fun x hx y hy => ind x (le.le hx) y (le.le hy)) e) (card_le_card inside)
+      rw [not_nonempty_iff_eq_empty.mp e,card_empty]
+      exact card_pos.mpr ⟨j,mem_sdiff.mpr ⟨(edges _ _ _ _).mpr ⟨ju,i,hi,ne,adj⟩,miss⟩⟩
+    have left:=card_union_add_card_inter A (Y\N A)
+    have right:=card_le_card (show A∩(Y\N A) ⊆ A∩Y from
+      fun t h => mem_inter.mpr ⟨(mem_inter.mp h).1,(mem_sdiff.mp (mem_inter.mp h).2).1⟩)
+    have b1:=card_sdiff_add_card_inter Y (N A)
+    have b2:=card_sdiff_add_card_inter (N A) Y
+    rw [inter_comm Y] at b1
+    change A.card < (N A).card
+    omega
+
+theorem matchAway [Fintype I] (R : I→I→Prop) (sym : ∀ i j,R i j → R j i) (refl : ∀ i,R i i)
+    (k : ℕ) (U : Finset I) (x : I) (hx : x∈U)
+    (cap : ∀ X : Finset I,X⊆U → Independent R X → X.card≤k)
+    (avoid : Miss R k U) :
+    ∃ A : Finset I,A⊆U.erase x ∧ A.card=k ∧ Independent R A ∧
+      ∃ f : A→I,Function.Injective f ∧ ∀ i,f i∈U.erase x ∧ f i∉A ∧ R i.val (f i) := by
+  classical
+  obtain ⟨A,sub,ac,ai,miss,_⟩:=avoid x hx x hx (refl x)
+  refine ⟨A,fun j hj => mem_erase.mpr ⟨fun e => miss (e ▸ hj),sub hj⟩,ac,ai,?_⟩
+  apply (Fintype.all_card_le_filter_rel_iff_exists_injective
+    (fun i : A => fun j : I => j∈U.erase x ∧ j∉A ∧ R i.val j)).mp
+  intro D
+  by_cases small : D=∅
+  · simp [small]
+  let S:=D.image (fun i : A => i.val)
+  have sa : S⊆A := by intro i hi;obtain ⟨j,_,rfl⟩:=mem_image.mp hi;exact j.property
+  have eq : S.card=D.card:=card_image_of_injective _ Subtype.val_injective
+  have lt:=strictHall R sym refl k U cap avoid S (sa.trans sub)
+    (fun i hi j hj => ai i (sa hi) j (sa hj)) ((nonempty_iff_ne_empty.mpr small).image _)
+  apply le_trans (b:=(extN R U S |>.erase x).card)
+  · by_cases e : x∈extN R U S
+    · rw [card_erase_of_mem e];omega
+    · rw [erase_eq_of_notMem e];omega
+  apply card_le_card
+  intro j hj
+  obtain ⟨ne,inN⟩:=mem_erase.mp hj
+  obtain ⟨ju,i,hi,diff,rel⟩:=(edges _ _ _ _).mp inN
+  obtain ⟨z,hz,rfl⟩:=mem_image.mp hi
+  exact mem_filter.mpr ⟨mem_univ _,z,hz,mem_erase.mpr ⟨ne,ju⟩,fun h => ai _ z.property _ h diff rel,rel⟩
+
+end LongReturns.Seven56
+
+/- If every edge can be omitted by a maximum independent set, a vertex
+left out of a near-perfect matching has at most two neighbours. -/
+namespace LongReturns.Seven56
+open Finset CommonCore
+variable {I : Type} [DecidableEq I]
+
+private theorem vote (X Y Z : Finset I) (a b : I)
+    (hX : a∈X ∨ b∈X) (hY : a∈Y ∨ b∈Y) (hZ : a∈Z ∨ b∈Z) :
+    a∈(X∩Y)∪(Y∩Z)∪(Z∩X) ∨ b∈(X∩Y)∪(Y∩Z)∪(Z∩X) := by
+  simp only [mem_union,mem_inter]
+  tauto
+
+set_option maxHeartbeats 2400000 in
+theorem atMostTwo (R : I→I→Prop) (sym : ∀ i j,R i j → R j i)
+    (k : ℕ) (U : Finset I) (x : I) (hx : x∈U) (uc : U.card=2*k+1)
+    (cap : ∀ X : Finset I,X⊆U → Independent R X → X.card≤k)
+    (avoid : ∀ y∈U,∀ z∈U,y≠z → R y z → ∃ X : Finset I,X⊆U ∧ X.card=k ∧ Independent R X ∧ y∉X ∧ z∉X)
+    (A : Finset I) (sub : A⊆U.erase x) (ac : A.card=k)
+    (f : A→I) (fi : Function.Injective f) (mate : ∀ i,f i∈U.erase x ∧ f i∉A ∧ R i.val (f i))
+    (V : Finset I) (neigh : ∀ y∈V,y∈U.erase x ∧ R x y) : V.card≤2 := by
+  classical
+  have direct (i : A) : i.val≠f i := fun eq => (mate i).2.1 (eq ▸ i.property)
+  have lhs (i : A) := mem_erase.mp (sub i.property)
+  have rhs (i : A) := mem_erase.mp (mate i).1
+  have base : (univ : Finset A).card=k:=by rw [card_univ,Fintype.card_coe,ac]
+  have whole : A ∪ univ.image f=U.erase x := by
+    have dis : Disjoint A (univ.image f):=by
+      apply disjoint_left.mpr
+      intro t h m
+      obtain ⟨i,_,rfl⟩:=mem_image.mp m
+      exact (mate i).2.1 h
+    refine eq_of_subset_of_card_le (union_subset sub (image_subset_iff.mpr (fun i _ => (mate i).1))) ?_
+    rw [card_union_of_disjoint dis,card_image_of_injective _ fi,card_erase_of_mem hx,ac,uc,base]
+    omega
+  let E (i : A) : Finset I:={i.val,f i}
+  have pair (i : A) (t : I) : t∈E i ↔ t=i.val ∨ t=f i:=by simp [E]
+  have distinct (i j : A) (t : I) (hi : t∈E i) (hj : t∈E j) : i=j:=by
+    rcases (pair i t).mp hi with a|a <;> rcases (pair j t).mp hj with b|b
+    · exact Subtype.ext (a.symm.trans b)
+    · exact ((mate j).2.1 (by rw [←b,a];exact i.property)).elim
+    · exact ((mate i).2.1 (by rw [←a,b];exact j.property)).elim
+    · exact fi (a.symm.trans b)
+  let hits (X : Finset I) : Finset A := univ.filter (fun i => i.val∈X ∨ f i∈X)
+  have hit (X : Finset I) (i : A) : i∈hits X ↔ i.val∈X ∨ f i∈X:=by simp [hits]
+  have count (X : Finset I) (xs : X⊆U) (one : ∀ i : A,i.val∈X → f i∉X) :
+      (X.erase x).card≤(hits X).card:=by
+    let pick (i : A) := if i.val∈X then i.val else f i
+    have subp : X.erase x ⊆ (hits X).image pick := by
+      intro y hy
+      obtain ⟨ne,inside⟩:=mem_erase.mp hy
+      have sy : y∈U.erase x:=mem_erase.mpr ⟨ne,xs inside⟩
+      rw [←whole] at sy
+      rcases mem_union.mp sy with a|b
+      · exact mem_image.mpr ⟨⟨y,a⟩,(hit X _).mpr (.inl inside),by simp [pick,inside]⟩
+      obtain ⟨i,_,rfl⟩:=mem_image.mp b
+      have out : i.val∉X:=fun t => one i t inside
+      exact mem_image.mpr ⟨i,(hit X i).mpr (.inr inside),by simp [pick,out]⟩
+    exact (card_le_card subp).trans card_image_le
+  have existsX (i : A) : ∃ X : Finset I,X⊆U ∧ Independent R X ∧ x∈X ∧
+      ∀ j : A,j≠i → j.val∈X ∨ f j∈X:=by
+    obtain ⟨X,xs,xc,ind,ai,bi⟩:=avoid i.val (lhs i).2 (f i) (rhs i).2 (direct i) (mate i).2.2
+    have bound:=count X xs (fun j h t => ind _ (h) _ t (direct j) (mate j).2.2)
+    have subh : hits X ⊆ univ.erase i:=by
+      intro j hj
+      exact mem_erase.mpr ⟨fun eq => ((hit X i).mp (eq ▸ hj)).elim ai bi,mem_univ _⟩
+    have size:=card_le_card subh
+    rw [card_erase_of_mem (mem_univ _),base] at size
+    have pos : 0<k:=by rw [←ac];exact card_pos.mpr ⟨i.val,i.property⟩
+    have yes : x∈X:=by
+      by_contra no
+      rw [erase_eq_of_notMem no] at bound
+      omega
+    rw [card_erase_of_mem yes] at bound
+    have eq : hits X=univ.erase i:=eq_of_subset_of_card_le subh (by
+      rw [card_erase_of_mem (mem_univ _),base];omega)
+    exact ⟨X,xs,ind,yes,fun j ne => (hit X j).mp (by rw [eq];simp [ne])⟩
+  choose X subX indX memX cover using existsX
+  let W:=hits V
+  have hp (i : A) (hi : i∈W) (j l : A) (ji : j≠i) (li : l≠i) :
+      (i.val∈X j ∧ i.val∈X l) ∨ (f i∈X j ∧ f i∈X l) := by
+    have a:=cover j i ji.symm
+    have b:=cover l i li.symm
+    rcases (hit V i).mp hi with p|p
+    · have no (w : A) : i.val∉X w := fun h => indX w _ (memX w) _ h (lhs i).1.symm (neigh _ p).2
+      exact .inr ⟨a.resolve_left (no j),b.resolve_left (no l)⟩
+    · have no (w : A) : f i∉X w := fun h => indX w _ h _ (memX w) (rhs i).1 (sym _ _ (neigh _ p).2)
+      exact .inl ⟨a.resolve_right (no j),b.resolve_right (no l)⟩
+  have few : W.card≤2:=by
+    by_contra! big
+    obtain ⟨i,hi⟩:=card_pos.mp (show 0<W.card by omega)
+    obtain ⟨j,hj⟩:=card_pos.mp (show 0<(W.erase i).card by rw [card_erase_of_mem hi];omega)
+    obtain ⟨l,hl⟩:=card_pos.mp (show 0<((W.erase i).erase j).card by
+      rw [card_erase_of_mem hj,card_erase_of_mem hi];omega)
+    obtain ⟨ji,mj⟩:=mem_erase.mp hj
+    obtain ⟨lj,ll⟩:=mem_erase.mp hl
+    obtain ⟨li,ml⟩:=mem_erase.mp ll
+    let D := (X i∩X j)∪(X j∩X l)∪(X l∩X i)
+    have shape (t : I) : t∈D ↔ (t∈X i ∧ t∈X j) ∨ (t∈X j ∧ t∈X l) ∨ (t∈X l ∧ t∈X i):=by
+      simp [D]
+    have ds : D⊆U:=by
+      intro t ht
+      rcases (shape t).mp ht with h|h|h
+      · exact subX i h.1
+      · exact subX j h.1
+      · exact subX l h.1
+    have di : Independent R D:=by
+      intro a ha b hb ne
+      have m:= (shape a).mp ha
+      have n:= (shape b).mp hb
+      have yes : (a∈X i ∧ b∈X i) ∨ (a∈X j ∧ b∈X j) ∨ (a∈X l ∧ b∈X l):=by tauto
+      rcases yes with h|h|h
+      · exact indX i _ h.1 _ h.2 ne
+      · exact indX j _ h.1 _ h.2 ne
+      · exact indX l _ h.1 _ h.2 ne
+    have full (r : A) : ∃ z∈E r,z∈D:=by
+      suffices r.val∈D ∨ f r∈D from
+        this.elim (fun h => ⟨_,(pair r _).mpr (.inl rfl),h⟩) (fun h => ⟨_,(pair r _).mpr (.inr rfl),h⟩)
+      by_cases a : r=i
+      · subst r
+        exact (hp i hi j l ji li).imp (fun h => (shape _).mpr (.inr (.inl h))) (fun h => (shape _).mpr (.inr (.inl h)))
+      by_cases b : r=j
+      · subst r
+        exact (hp j mj l i lj ji.symm).imp (fun h => (shape _).mpr (.inr (.inr h))) (fun h => (shape _).mpr (.inr (.inr h)))
+      by_cases c : r=l
+      · subst r
+        exact (hp l ml i j li.symm lj.symm).imp (fun h => (shape _).mpr (.inl h)) (fun h => (shape _).mpr (.inl h))
+      exact vote _ _ _ _ _ (cover i r a) (cover j r b) (cover l r c)
+    choose g hg gd using full
+    have gi : Function.Injective g := by
+      intro m n he
+      exact distinct m n _ (hg m) (by rw [he];exact hg n)
+    have nx (m : A) : g m≠x := by
+      rcases (pair _ _).mp (hg m) with h|h
+      · rw [h];exact (lhs m).1
+      · rw [h];exact (rhs m).1
+    have inside : univ.image g ⊆ D.erase x := image_subset_iff.mpr (fun m _ => mem_erase.mpr ⟨nx m,gd m⟩)
+    have xx : x∈D := (shape _).mpr (.inl ⟨memX i,memX j⟩)
+    have gt:=card_le_card inside
+    rw [card_image_of_injective _ gi,base,card_erase_of_mem xx] at gt
+    have sm:=cap D ds di
+    have pos:=card_pos.mpr (show D.Nonempty from ⟨x,xx⟩)
+    omega
+  have su : V⊆U.erase x:=fun y h => (neigh y h).1
+  by_cases kle : k≤1
+  · have c:=card_le_card su
+    rw [card_erase_of_mem hx] at c
+    omega
+  have no (i : A) (p : i.val∈V) (q : f i∈V) : False := by
+    obtain ⟨j,hj⟩:=card_pos.mp (show 0<((univ : Finset A).erase i).card by
+      rw [card_erase_of_mem (mem_univ _),base];omega)
+    have nz:=(mem_erase.mp hj).1
+    rcases cover j i nz.symm with h|h
+    · exact indX j _ (memX j) _ h (lhs i).1.symm (neigh _ p).2
+    · exact indX j _ (memX j) _ h (rhs i).1.symm (neigh _ q).2
+  have bound:=count V (su.trans (erase_subset _ _)) no
+  rw [erase_eq_of_notMem (show x∉V from fun h => notMem_erase x U (su h))] at bound
+  exact bound.trans few
+
+end LongReturns.Seven56
+
+/- The exceptional obstruction only needs regularity and distinct
+closed neighbourhoods on seven vertices. -/
+namespace LongReturns.Seven56
+open Finset
+
+variable {I : Type}
+
+open scoped Classical in
+noncomputable def nbr (R : I→I→Prop) (X : Finset I) (i : I) : Finset I :=
+  X.filter (fun t => R i t)
+
+def Bad (R : I→I→Prop) (X : Finset I) : Prop :=
+  X.card=7 ∧ (∀ i∈X,(nbr R X i).card=3) ∧
+  (∀ i∈X,∀ j∈X,i≠j → ∃ t∈X, t≠i ∧ t≠j ∧ ¬(R i t ↔ R j t))
+
+end LongReturns.Seven56
+
+/- The only graphs on at most 2k+1 labels without a point or edge
+meeting all maximum k-sets have exactly 2k+1 vertices and degree two. -/
+namespace LongReturns.Seven56
+open Finset CommonCore
+variable {I : Type} [DecidableEq I] [Fintype I]
+
+theorem regular (R : I→I→Prop) (sym : ∀ i j,R i j → R j i) (refl : ∀ i,R i i)
+    (k : ℕ) (lo : 2≤k) (U : Finset I) (pos : U.Nonempty) (small : U.card≤2*k+1)
+    (cap : ∀ X : Finset I,X⊆U → Independent R X → X.card≤k)
+    (avoid : Miss R k U) :
+    U.card=2*k+1 ∧ ∀ x∈U,(nbr R U x).card=3 := by
+  classical
+  obtain ⟨i,iu⟩:=pos
+  obtain ⟨D,du,dc,di,_,_⟩:=avoid i iu i iu (refl i)
+  have large:=strictHall R sym refl k U cap avoid D du di (card_pos.mp (by omega))
+  have upper : extN R U D⊆U\D := by
+    intro j hj
+    obtain ⟨ju,t,td,ne,ed⟩:=(edges _ _ _ _).mp hj
+    exact mem_sdiff.mpr ⟨ju,fun jd => di t td j jd ne ed⟩
+  have up:=card_le_card upper
+  rw [card_sdiff_of_subset du] at up
+  have uc : U.card=2*k+1:=by omega
+  refine ⟨uc,?_⟩
+  intro x hx
+  obtain ⟨A,sub,ac,_,f,fi,mate⟩:=matchAway R sym refl k U x hx cap avoid
+  have outside : (nbr R U x).erase x=extN R U {x} := by
+    ext j
+    simp only [nbr,mem_erase,mem_filter,edges,mem_singleton,exists_eq_left]
+    rw [ne_comm (a:=x) (b:=j)]
+    tauto
+  have h:=strictHall R sym refl k U cap avoid {x} (singleton_subset_iff.mpr hx)
+    (by simp [Independent]) (singleton_nonempty _)
+  have b:=atMostTwo R sym k U x hx uc cap (fun y hy z hz _ => avoid y hy z hz)
+    A sub ac f fi mate ((nbr R U x).erase x) (by
+      intro y hy
+      obtain ⟨ne,m⟩:=mem_erase.mp hy
+      obtain ⟨yu,ed⟩:=mem_filter.mp m
+      exact ⟨mem_erase.mpr ⟨ne,yu⟩,ed⟩)
+  have n : x∈nbr R U x:=by simp [nbr,hx,refl]
+  rw [card_singleton,← outside,card_erase_of_mem n] at h
+  rw [card_erase_of_mem n] at b
+  omega
+end LongReturns.Seven56
+
+/- Strict Hall excludes two vertices with equal neighbours off that pair.
+The adjacent case splits off a saturated triangle, and the nonadjacent
+case contradicts strictness on the pair itself. -/
+namespace LongReturns.Seven56
+open Finset CommonCore
+
+set_option maxHeartbeats 1800000 in
+theorem noTwins {I : Type} [DecidableEq I] [Fintype I] (R : I→I→Prop) (sym : ∀ i j,R i j → R j i)
+    (refl : ∀ i,R i i) (k : ℕ) (lo : 2≤k) (U : Finset I) (uc : U.card=2*k+1)
+    (cap : ∀ X : Finset I,X⊆U → Independent R X → X.card≤k)
+    (avoid : Miss R k U) (deg : ∀ x∈U,(nbr R U x).card=3) :
+    ∀ i∈U,∀ j∈U,i≠j → ∃ t∈U,t≠i ∧ t≠j ∧ ¬(R i t ↔ R j t) := by
+  classical
+  intro i hi j hj ne
+  by_contra! twins
+  have eq (t : I) (ht : t∈U) (ti : t≠i) (tj : t≠j) : R i t ↔ R j t := twins t ht ti tj
+  have nn (a b : I) : b∈nbr R U a ↔ b∈U ∧ R a b:=by simp [nbr]
+  have dc:=deg i hi
+  have ec : ({i,j} : Finset I).card=2:=card_pair ne
+  by_cases link : R i j
+  swap
+  · have ind : Independent R {i,j}:=by
+      intro a ha b hb d h
+      simp only [mem_insert,mem_singleton] at ha hb
+      rcases ha with rfl|rfl <;> rcases hb with rfl|rfl
+      · exact d rfl
+      · exact link h
+      · exact link (sym _ _ h)
+      · exact d rfl
+    have lt:=strictHall R sym refl k U cap avoid {i,j} (by simp [insert_subset_iff,hi,hj]) ind (by simp)
+    have sub : extN R U {i,j} ⊆ (nbr R U i).erase i := by
+      intro t ht
+      obtain ⟨tu,y,hy,d,h⟩:=(edges _ _ _ _).mp ht
+      simp only [mem_insert,mem_singleton] at hy
+      rcases hy with rfl|rfl
+      · exact mem_erase.mpr ⟨d.symm,(nn _ _).mpr ⟨tu,h⟩⟩
+      have ti : t≠i:=by
+        intro same
+        subst t
+        exact link (sym _ _ h)
+      exact mem_erase.mpr ⟨ti,(nn _ _).mpr ⟨tu,(eq _ tu ti d.symm).mpr h⟩⟩
+    have bound:=card_le_card sub
+    rw [card_erase_of_mem ((nn i i).mpr ⟨hi,refl i⟩),dc] at bound
+    omega
+  obtain ⟨z,hz,out⟩:=not_subset.mp (show ¬nbr R U i⊆{i,j} from fun h => by
+    have c:=card_le_card h
+    omega)
+  obtain ⟨zu,iz⟩:=(nn _ _).mp hz
+  simp only [mem_insert,mem_singleton,not_or] at out
+  have jz:=(eq _ zu out.1 out.2).mp iz
+  let T : Finset I:={z,i,j}
+  have ts : T⊆U:=by simp [T,insert_subset_iff,zu,hi,hj]
+  have tc : T.card=3:=by
+    rw [show T=insert z {i,j} from rfl,card_insert_of_notMem (by simpa using out),ec]
+  have full (a : I) (ha : a∈T) : nbr R U a=T := by
+    symm
+    apply eq_of_subset_of_card_le _ (by rw [tc,deg a (ts ha)])
+    intro b hb
+    refine (nn _ _).mpr ⟨ts hb,?_⟩
+    simp only [T,mem_insert,mem_singleton] at ha hb
+    rcases ha with rfl|rfl|rfl <;> rcases hb with rfl|rfl|rfl
+    · exact refl _
+    · exact sym _ _ iz
+    · exact sym _ _ jz
+    · exact iz
+    · exact refl _
+    · exact link
+    · exact jz
+    · exact sym _ _ link
+    · exact refl _
+  obtain ⟨Y,ys,yc,yi,mi,mj⟩:=avoid i hi j hj link
+  let Z:=Y\T
+  have ze : k≤Z.card+1:=by
+    have sub : Y∩T⊆{z}:=by
+      intro b hb
+      obtain ⟨hy,ht⟩:=mem_inter.mp hb
+      simp only [T,mem_insert,mem_singleton] at ht
+      rcases ht with h|rfl|rfl
+      · exact mem_singleton.mpr h
+      · exact (mi hy).elim
+      · exact (mj hy).elim
+    have bound:=card_le_card sub
+    rw [card_singleton] at bound
+    have size:=card_sdiff_add_card_inter Y T
+    change k≤(Y\T).card+1
+    omega
+  have zz : Z⊆Y:=sdiff_subset
+  have zs:=zz.trans ys
+  have zi : Independent R Z:=fun a ha b hb d => yi _ (zz ha) _ (zz hb) d
+  have lt:=strictHall R sym refl k U cap avoid Z zs zi (card_pos.mp (by omega))
+  have outside : extN R U Z ⊆ U\(T∪Z):=by
+    intro b hb
+    obtain ⟨bu,a,ha,d,ab⟩:=(edges _ _ _ _).mp hb
+    refine mem_sdiff.mpr ⟨bu,?_⟩
+    intro inside
+    rcases mem_union.mp inside with bt|bz
+    · have h : a∈nbr R U b := (nn _ _).mpr ⟨zs ha,sym _ _ ab⟩
+      rw [full b bt] at h
+      exact (mem_sdiff.mp ha).2 h
+    exact zi a ha b bz d ab
+  have bound:=card_le_card outside
+  have sep : Disjoint T Z:=disjoint_left.mpr (fun _ t z => (mem_sdiff.mp z).2 t)
+  rw [card_sdiff_of_subset (union_subset ts zs),card_union_of_disjoint sep,tc,uc] at bound
+  omega
+
+end LongReturns.Seven56
+
+/- For regular induced subgraphs obtained by deleting two vertices,
+a single exchange prevents the exchanged vertices from coexisting in
+any twin-free copy of the same degree. The relation includes loops. -/
+namespace LongReturns.Seven56
+open Finset
+variable {I : Type} [DecidableEq I]
+
+def Shape (R : I→I→Prop) (k d : ℕ) (X : Finset I) : Prop :=
+  X.card=k ∧ (∀ i∈X,(nbr R X i).card=d) ∧
+  (∀ i∈X,∀ j∈X,i≠j → ∃ t∈X,t≠i ∧ t≠j ∧ ¬(R i t ↔ R j t))
+
+theorem sameCount (R : I→I→Prop) (U : Finset I)
+    (x y i : I) (hx : x∈U) (hy : y∈U)
+    (d : ℕ) (a : (nbr R (U.erase x) i).card=d) (b : (nbr R (U.erase y) i).card=d) :
+    R i x ↔ R i y := by
+  classical
+  have erase (t : I) : nbr R (U.erase t) i=(nbr R U i).erase t := by
+    ext v
+    simp only [nbr,mem_filter,mem_erase]
+    tauto
+  have count (t : I) (ht : t∈U) (eq : (nbr R (U.erase t) i).card=d) :
+      R i t ↔ (nbr R U i).card=d+1 := by
+    rw [erase] at eq
+    by_cases yes : R i t
+    · have inN : t∈nbr R U i := by simp [nbr,ht,yes]
+      have pos := card_pos.mpr (show (nbr R U i).Nonempty from ⟨t,inN⟩)
+      rw [card_erase_of_mem inN] at eq
+      exact iff_of_true yes (by omega)
+    · rw [erase_eq_of_notMem (show t∉nbr R U i by simp [nbr,yes])] at eq
+      exact iff_of_false yes (by omega)
+  exact (count x hx a).trans (count y hy b).symm
+
+theorem oneDiff (A B : Finset I) (a : I) (sz : A.card=B.card)
+    (same : ∀ i,i≠a → (i∈A ↔ i∈B)) : A=B := by
+  by_cases h : a∈A
+  · exact (eq_of_subset_of_card_le (show B⊆A from fun i hi =>
+      if e : i=a then e.symm ▸ h else (same i e).mpr hi) sz.le).symm
+  · exact eq_of_subset_of_card_le (show A⊆B from fun i hi =>
+      (same i (fun e => h (e ▸ hi))).mp hi) sz.ge
+
+theorem incompatible (R : I→I→Prop) (sym : ∀ i j,R i j → R j i) (refl : ∀ i,R i i)
+    (k d : ℕ) (U : Finset I) (a x y : I) (hx : x∈U.erase a) (hy : y∈U.erase a)
+    (ne : x≠y) (left : Shape R k d ((U.erase a).erase x))
+    (right : Shape R k d ((U.erase a).erase y))
+    (Z : Finset I) (sub : Z⊆U) (bad : Shape R k d Z) (xz : x∈Z) (yz : y∈Z) : False := by
+  classical
+  have f (i j : I) : R i j ↔ R j i := ⟨sym i j,sym j i⟩
+  let N (i : I) := (nbr R Z i).erase i
+  have nc (i : I) (hi : i∈Z) : (N i).card=d-1 := by
+    unfold N
+    rw [card_erase_of_mem (show i∈nbr R Z i by simp [nbr,hi,refl]),bad.2.1 i hi]
+  have outside (t : I) (hz : t∈Z) (ha : t≠a) (tx : t≠x) (ty : t≠y) : R x t ↔ R y t := by
+    have h : t∈U.erase a:=mem_erase.mpr ⟨ha,sub hz⟩
+    exact (f x t).trans ((sameCount R (U.erase a) x y t hx hy d
+      (left.2.1 t (mem_erase.mpr ⟨tx,h⟩)) (right.2.1 t (mem_erase.mpr ⟨ty,h⟩))).trans (f t y))
+  have equal : nbr R Z x=nbr R Z y ∨ N x=N y := by
+    by_cases adj : R x y
+    · left
+      apply oneDiff _ _ a ((bad.2.1 x xz).trans (bad.2.1 y yz).symm)
+      intro t ha
+      rcases eq_or_ne t x with rfl|tx
+      · simp [nbr,xz,refl,sym _ _ adj]
+      rcases eq_or_ne t y with rfl|ty
+      · simp [nbr,yz,refl,adj]
+      by_cases tz : t∈Z
+      · simp only [nbr,mem_filter,tz,true_and,outside t tz ha tx ty]
+      · simp [nbr,tz]
+    · right
+      apply oneDiff _ _ a ((nc x xz).trans (nc y yz).symm)
+      intro t ha
+      rcases eq_or_ne t x with rfl|tx
+      · simp [N,nbr,(f y t).not.mpr adj]
+      rcases eq_or_ne t y with rfl|ty
+      · simp [N,nbr,adj]
+      by_cases tz : t∈Z
+      · simp only [N,nbr,mem_erase,mem_filter,tz,and_iff_right tx,and_iff_right ty,true_and,outside t tz ha tx ty]
+      · simp [N,nbr,tz]
+  obtain ⟨t,hz,tx,ty,fail⟩:=bad.2.2 x xz y yz ne
+  apply fail
+  rcases equal with eq|eq
+  · simpa only [nbr,mem_filter,hz,true_and] using (show t∈nbr R Z x ↔ t∈nbr R Z y by rw [eq])
+  · simpa only [N,mem_erase,nbr,mem_filter,hz,and_iff_right tx,and_iff_right ty,true_and] using (show t∈N x ↔ t∈N y by rw [eq])
+
+end LongReturns.Seven56
+
+/- Inside an odd-sized ambient set a family of twin-free regular
+copies obtained by deleting two points has a transversal of size at most
+three, intersecting each copy exactly once. -/
+namespace LongReturns.Seven56
+open Finset
+variable {I : Type} [DecidableEq I]
+
+theorem eraseTwo (U X : Finset I) (a x : I)
+    (sub : X⊆U) (size : U.card=X.card+2) (aU : a∈U) (xU : x∈U)
+    (na : a∉X) (nx : x∉X) (ne : a≠x) : (U.erase a).erase x=X := by
+  symm
+  apply eq_of_subset_of_card_le
+  · intro t h
+    exact mem_erase.mpr ⟨fun e => nx (e ▸ h),mem_erase.mpr ⟨fun e => na (e ▸ h),sub h⟩⟩
+  · rw [card_erase_of_mem (mem_erase.mpr ⟨ne.symm,xU⟩),card_erase_of_mem aU]
+    omega
+
+theorem missingSwap (U : Finset I) (P : Finset I→Prop) (k : ℕ)
+    (odd : k%2=1) (uc : U.card=k+2)
+    (sz : ∀ X,P X → X.card=k)
+    (missing : ∀ a∈U,∃ X : Finset I,X⊆U ∧ P X ∧ a∉X) :
+    ∃ a∈U,∃ x∈U.erase a,∃ y∈U.erase a,
+      x≠y ∧ P ((U.erase a).erase x) ∧ P ((U.erase a).erase y) := by
+  classical
+  let F := (U.powersetCard 2).filter (fun E => P (U\E))
+  have good (E : Finset I) (h : E∈F) : E⊆U ∧ E.card=2 ∧ P (U\E) := by
+    simpa only [F,mem_filter,mem_powersetCard,and_assoc] using h
+  have cover : F.biUnion id=U := by
+    ext a
+    constructor
+    · intro h
+      obtain ⟨E,hE,ha⟩:=mem_biUnion.mp h
+      exact (good E hE).1 ha
+    · intro ha
+      obtain ⟨X,s,p,out⟩:=missing a ha
+      have eq : U\(U\X)=X:=by
+        ext i
+        simp only [mem_sdiff]
+        exact ⟨fun ⟨h,t⟩ => by by_contra n;exact t ⟨h,n⟩,fun h => ⟨s h,fun t => t.2 h⟩⟩
+      apply mem_biUnion.mpr
+      exact ⟨U\X,mem_filter.mpr ⟨mem_powersetCard.mpr
+        ⟨sdiff_subset,by rw [card_sdiff_of_subset s,uc,sz X p];omega⟩,by rwa [eq]⟩,
+        mem_sdiff.mpr ⟨ha,out⟩⟩
+  have other (a : I) (E : Finset I) (e : E∈F) (ha : a∈E) :
+      ∃ x∈U.erase a,E={a,x} ∧ P ((U.erase a).erase x) := by
+    obtain ⟨s,count,prop⟩:=good E e
+    have pos : (E.erase a).Nonempty:=card_pos.mp (by rw [card_erase_of_mem ha,count];decide)
+    obtain ⟨x,hx⟩:=pos
+    obtain ⟨ne,xe⟩:=mem_erase.mp hx
+    have eq : E={a,x} := (eq_of_subset_of_card_le
+      (show ({a,x}:Finset I)⊆E from insert_subset ha (singleton_subset_iff.mpr xe)) (by rw [count,card_pair ne.symm])).symm
+    refine ⟨x,mem_erase.mpr ⟨ne,s xe⟩,eq,?_⟩
+    have er : (U.erase a).erase x=U\E := by
+      ext i
+      simp only [eq,mem_sdiff,mem_insert,mem_singleton,mem_erase]
+      tauto
+    rwa [er]
+  by_contra fail
+  have dis : (F : Set (Finset I)).PairwiseDisjoint id := by
+    intro E e D h ne
+    apply disjoint_left.mpr
+    intro a ha da
+    obtain ⟨x,hx,xe,px⟩:=other a E e ha
+    obtain ⟨y,hy,yd,py⟩:=other a D h da
+    exact fail ⟨a,(good _ e).1 ha,x,hx,y,hy,fun eq => ne (by rw [xe,yd,eq]),px,py⟩
+  have eq : U.card=F.card*2 := by
+    rw [←cover,card_biUnion dis]
+    calc
+      _ = ∑ _∈F, (2:ℕ) := sum_congr rfl (fun E h => (good E h).2.1)
+      _ = _ := by simp
+  omega
+
+theorem transversal (R : I→I→Prop) (sym : ∀ i j,R i j → R j i) (refl : ∀ i,R i i)
+    (k d : ℕ) (odd : k%2=1) (U : Finset I) (size : U.card=k+2) :
+    ∃ V : Finset I, ∀ X : Finset I,X⊆U → Shape R k d X → (X∩V).card=1 := by
+  by_cases miss : ∀ a∈U,∃ X : Finset I,X⊆U ∧ Shape R k d X ∧ a∉X
+  swap
+  · push Not at miss
+    obtain ⟨a,_,yes⟩:=miss
+    exact ⟨{a},fun X s h => by rw [inter_singleton_of_mem (yes _ s h),card_singleton]⟩
+  obtain ⟨a,au,x,xh,y,yh,ne,left,right⟩:=
+    missingSwap U (Shape R k d) k odd size (fun X h => h.1) miss
+  have first:=incompatible R sym refl k d U a x y xh yh ne left right
+  by_cases closed : Shape R k d ((U.erase x).erase y)
+  swap
+  · refine ⟨{x,y},?_⟩
+    intro X s h
+    by_cases hx : x∈X
+    · have out:=first X s h hx
+      have eq : X∩{x,y}={x} := by ext t;simp only [mem_inter,mem_insert,mem_singleton];grind
+      rw [eq,card_singleton]
+    · have present : y∈X := by
+        by_contra out
+        apply closed
+        rw [eraseTwo U X x y s (by rw [h.1,size]) (mem_erase.mp xh).2 (mem_erase.mp yh).2 hx out ne]
+        exact h
+      have eq : X∩{x,y}={y} := by ext t;simp only [mem_inter,mem_insert,mem_singleton];grind
+      rw [eq,card_singleton]
+  obtain ⟨xa,xu⟩:=mem_erase.mp xh
+  obtain ⟨ya,yu⟩:=mem_erase.mp yh
+  have second:=incompatible R sym refl k d U x a y (mem_erase.mpr ⟨xa.symm,au⟩)
+    (mem_erase.mpr ⟨ne.symm,yu⟩) ya.symm (by rwa [erase_right_comm]) closed
+  have third:=incompatible R sym refl k d U y a x (mem_erase.mpr ⟨ya.symm,au⟩)
+    (mem_erase.mpr ⟨ne,xu⟩) xa.symm (by rwa [erase_right_comm]) (by rwa [erase_right_comm])
+  refine ⟨{a,x,y},?_⟩
+  intro X s h
+  have one:=first X s h
+  have two:=second X s h
+  have three:=third X s h
+  have any : a∈X ∨ x∈X ∨ y∈X := by
+    by_contra! out
+    have eq:=eraseTwo U X a x s (by rw [h.1,size]) au xu out.1 out.2.1 xa.symm
+    exact out.2.2 (eq ▸ mem_erase.mpr ⟨ne.symm,yh⟩)
+  rcases any with ha|hx|hy
+  · have eq : X∩{a,x,y}={a} := by ext t;simp only [mem_inter,mem_insert,mem_singleton];grind
+    rw [eq,card_singleton]
+  · have eq : X∩{a,x,y}={x} := by ext t;simp only [mem_inter,mem_insert,mem_singleton];grind
+    rw [eq,card_singleton]
+  · have eq : X∩{a,x,y}={y} := by ext t;simp only [mem_inter,mem_insert,mem_singleton];grind
+    rw [eq,card_singleton]
+
+end LongReturns.Seven56
+
+/- After a word of odd rank k, resolve the regular obstruction by a
+word of rank at most k+2 and at most n-1 additional letters. -/
+namespace LongReturns.Seven56
+open Finset
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+
+theorem selectShape (M : DFA α Q) (hs : M.IsSynchronizing)
+    (k d : ℕ) (lo : 3≤k) (odd : k%2=1) (ge : k+2≤Fintype.card Q)
+    (u b : List α) (ru : (univ.image (fun q => M.evalFrom q u)).card≤k)
+    (rb : (univ.image (fun q => M.evalFrom q b)).card≤k+2)
+    (R : Q→Q→Prop) (sym : ∀ i j,R i j → R j i) (refl : ∀ i,R i i) :
+    ∃ w : List α,w.length≤u.length+b.length+(Fintype.card Q-1) ∧
+      (univ.image (fun q => M.evalFrom q w)).card≤k ∧
+      ¬Shape R k d (univ.image (fun q => M.evalFrom q w)) := by
+  classical
+  let Y:=univ.image (fun q => M.evalFrom q u)
+  by_cases eq : Y.card=k
+  swap
+  · exact ⟨u,by omega,ru,fun bad => eq bad.1⟩
+  obtain ⟨U,sub,_,uc⟩:=exists_subsuperset_card_eq
+    (subset_univ (univ.image (fun q => M.evalFrom q b))) rb (by simpa using ge)
+  obtain ⟨V,ok⟩:=transversal R sym refl k d odd U uc
+  let f (z : Q) : ℚ:=(if z∈V then (k:ℚ) else 0)-1
+  have nz (z : Q) : f z≠0 := by
+    have big : (3:ℚ)≤k := by exact_mod_cast lo
+    unfold f
+    split <;> linarith
+  let idx : Fin k ≃ Y := (Fintype.equivFinOfCardEq (by rw [Fintype.card_coe,eq])).symm
+  obtain ⟨v,vl,fail⟩:=CommonCore.breakCount k (by omega) M hs
+    (fun z => f (M.evalFrom z b)) (fun i => (idx i).val) (fun z => nz _)
+  let g (i : Fin k) := M.evalFrom (M.evalFrom (idx i).val v) b
+  let Z := univ.image g
+  have image : (univ.image (fun q => M.evalFrom q (u++v++b)))=Z := by
+    ext z
+    constructor
+    · intro h
+      obtain ⟨q,_,rfl⟩:=mem_image.mp h
+      let y : Y := ⟨_,mem_image_of_mem _ (mem_univ q)⟩
+      refine mem_image.mpr ⟨idx.symm y,mem_univ _,?_⟩
+      simp [g,y,DFA.evalFrom_of_append]
+    · intro h
+      obtain ⟨i,_,rfl⟩:=mem_image.mp h
+      obtain ⟨q,_,hq⟩:=mem_image.mp (idx i).property
+      refine mem_image.mpr ⟨q,mem_univ _,?_⟩
+      simp [g,DFA.evalFrom_of_append,hq]
+  have small : Z.card≤k:=card_image_le.trans (by simp)
+  refine ⟨u++v++b,by simp only [List.length_append];omega,by rw [image];exact small,?_⟩
+  rw [image]
+  intro bad
+  have inside : Z⊆U := by
+    intro z h
+    obtain ⟨i,_,rfl⟩:=mem_image.mp h
+    exact sub (mem_image_of_mem _ (mem_univ _))
+  have one:=ok Z inside bad
+  have inj : Set.InjOn g (univ : Finset (Fin k)) :=
+    injOn_of_card_image_eq (by change Z.card=_;rw [bad.1];simp)
+  apply fail
+  change (∑ i, f (g i))=0
+  rw [←sum_image inj]
+  change (∑ z∈Z, f z)=0
+  have same : Z.filter (fun z => z∈V)=Z∩V := by ext z;simp
+  simp only [f,sum_sub_distrib,←sum_filter,same,sum_const,one,bad.1,nsmul_eq_mul]
+  ring
+
+theorem selectNine (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 9≤Fintype.card Q)
+    (u7 u9 : List α) (r7 : (univ.image (fun q => M.evalFrom q u7)).card≤7)
+    (r9 : (univ.image (fun q => M.evalFrom q u9)).card≤9)
+    (R : Q→Q→Prop) (sym : ∀ i j,R i j → R j i) (refl : ∀ i,R i i) :
+    ∃ w : List α,w.length≤u7.length+u9.length+(Fintype.card Q-1) ∧
+      (univ.image (fun q => M.evalFrom q w)).card≤7 ∧
+      ¬Bad R (univ.image (fun q => M.evalFrom q w)) :=
+  selectShape M hs 7 3 (by decide) (by decide) ge u7 u9 r7 r9 R sym refl
+
+end LongReturns.Seven56
+
+/- A transversal consisting of a single label or a cheap pair.
+There is one nonzero count test, including at transient states. -/
+namespace LongReturns.Seven56
+open Finset CommonCore ChromaticFive
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+
+omit [Fintype Q] [DecidableEq Q] in
+theorem upper (M : DFA α Q) (k B : ℕ) (price : PairIn M (k+1) B)
+    (X : Finset Q) (h : Independent (Cheap M B) X) : X.card≤k := by
+  by_contra! big
+  obtain ⟨Y,sy,yc⟩:=exists_subset_card_eq (show k+1≤X.card by omega)
+  let idx : Fin (k+1) ≃ Y := (Fintype.equivFinOfCardEq (by rw [Fintype.card_coe,yc])).symm
+  obtain ⟨i,j,ne,e⟩:=price (fun i => (idx i).val)
+    (fun _ _ eq => idx.injective (Subtype.ext eq))
+  exact h _ (sy (idx i).property) _ (sy (idx j).property)
+    (fun eq => ne (idx.injective (Subtype.ext eq))) e
+
+theorem testEdge (M : DFA α Q) (hs : M.IsSynchronizing)
+    (k B : ℕ) (lo : 2≤k) (b : List α)
+    (hit : ¬Miss (Cheap M B) k (univ.image (fun q => M.evalFrom q b))) :
+    PairIn M k (B+b.length+(Fintype.card Q-1)) := by
+  classical
+  unfold Miss at hit
+  push Not at hit
+  obtain ⟨x,_,y,_,xy,meet⟩:=hit
+  let H (p : Q) := p=x ∨ p=y
+  have same (p q : Q) (hp : H p) (hq : H q) : Cheap M B p q := by
+    rcases hp with rfl|rfl <;> rcases hq with rfl|rfl
+    · exact Cheap.refl _ _ _
+    · exact xy
+    · exact xy.symm
+    · exact Cheap.refl _ _ _
+  let f (q : Q) : ℚ := (if H (M.evalFrom q b) then (k:ℚ) else 0)-1
+  have nz (q : Q) : f q≠0 := by
+    have h : (2:ℚ)≤k := by exact_mod_cast lo
+    unfold f
+    split <;> linarith
+  intro t _
+  obtain ⟨w,wl,bad⟩:=breakCount k (by omega) M hs f t nz
+  let g (i : Fin k) := M.evalFrom (M.evalFrom (t i) w) b
+  by_contra fail
+  have hard (i j : Fin k) (ne : i≠j) : ¬Cheap M B (g i) (g j) := by
+    rintro ⟨z,zl,eq⟩
+    apply fail
+    refine ⟨i,j,ne,w++b++z,by simp only [List.length_append];omega,?_⟩
+    simp only [DFA.evalFrom_of_append]
+    exact eq
+  have inj : Function.Injective g := by
+    intro i j h
+    by_contra ne
+    exact hard i j ne (by rw [h];exact Cheap.refl _ _ _)
+  let X:=univ.image g
+  have sub : X⊆univ.image (fun q => M.evalFrom q b) := by
+    intro z hz
+    obtain ⟨i,_,rfl⟩:=mem_image.mp hz
+    exact mem_image_of_mem _ (mem_univ _)
+  have xc : X.card=k:=by simp [X,card_image_of_injective _ inj]
+  have ind : Independent (Cheap M B) X := by
+    intro r hr s hs' h
+    obtain ⟨i,_,rfl⟩:=mem_image.mp hr
+    obtain ⟨j,_,rfl⟩:=mem_image.mp hs'
+    exact hard i j (fun e => h (congrArg g e))
+  obtain ⟨i,hi⟩ : ∃ i,H (g i) := by
+    by_contra! nothit
+    have nx : x∉X:=by
+      intro h
+      obtain ⟨i,_,eq⟩:=mem_image.mp h
+      exact nothit i (.inl eq)
+    obtain ⟨j,_,eq⟩:=mem_image.mp (meet X sub xc ind nx)
+    exact nothit j (.inr eq)
+  have form (j : Fin k) : f (M.evalFrom (t j) w) = (if j=i then (k:ℚ) else 0)-1 := by
+    change (if H (g j) then (k:ℚ) else 0)-1=_
+    have h : H (g j) ↔ j=i := by
+      refine ⟨fun yes => ?_,fun e => e.symm ▸ hi⟩
+      by_contra ne
+      exact hard j i ne (same _ _ yes hi)
+    simp only [h]
+  apply bad
+  simp [form,Finset.sum_sub_distrib]
+
+end LongReturns.Seven56
+
+/- Project onto at most 2k+1 labels and remove the exceptional
+regular graph using a second, independent projection onto at most 2k+3. -/
+namespace LongReturns.Seven56
+open Finset CommonCore ChromaticFive
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+
+theorem exceptional (R : Q→Q→Prop) (sym : ∀ i j,R i j → R j i) (refl : ∀ i,R i i)
+    (k : ℕ) (lo : 2≤k) (U : Finset Q) (pos : U.Nonempty) (small : U.card≤2*k+1)
+    (cap : ∀ X : Finset Q,X⊆U → Independent R X → X.card≤k)
+    (avoid : Miss R k U) : Shape R (2*k+1) 3 U := by
+  obtain ⟨uc,deg⟩:=regular R sym refl k lo U pos small cap avoid
+  exact ⟨uc,deg,noTwins R sym refl k lo U uc cap avoid deg⟩
+
+theorem twoWords (M : DFA α Q) (hs : M.IsSynchronizing) (k : ℕ)
+    (lo : 2≤k) (ge : 2*k+3≤Fintype.card Q)
+    (u b : List α)
+    (ru : (univ.image (fun q => M.evalFrom q u)).card≤2*k+1)
+    (rb : (univ.image (fun q => M.evalFrom q b)).card≤2*k+3)
+    (B : ℕ) (price : PairIn M (k+1) B) :
+    PairIn M k (B+u.length+b.length+2*(Fintype.card Q-1)) := by
+  let R := Cheap M B
+  have sym (i j : Q) (h : R i j) : R j i:=h.symm
+  have refl (i : Q) : R i i:=Cheap.refl _ _ _
+  obtain ⟨w,wl,small,good⟩:=selectShape M hs (2*k+1) 3 (by omega) (by omega) ge
+    u b ru rb R sym refl
+  have pos : (univ.image (fun q => M.evalFrom q w)).Nonempty:=
+    ⟨_,mem_image_of_mem _ (mem_univ M.start)⟩
+  have hit : ¬Miss R k (univ.image (fun q => M.evalFrom q w)) :=
+    fun avoid => good (exceptional R sym refl k lo _ pos small
+      (fun X _ => upper M k B price X) avoid)
+  exact SplitWindow.relax (testEdge M hs k B lo w hit) (by omega)
+
+end LongReturns.Seven56
+
+/- A weighted test on 2k+4 labels. Each exceptional image has
+three omitted labels. If every closed degree is five or six, the
+omitted labels form an independent set by counting the cut edges. -/
+namespace LongReturns.Seven56
+open Finset CommonCore
+variable {I : Type} [DecidableEq I] [Fintype I]
+
+omit [Fintype I] in
+private theorem countWeight (R : I → I → Prop) (x : I) (k c t : ℕ)
+    (_lo : 3≤k) (ct : 1≤c) (cm : c<2*k+1)
+    (U : Finset I)
+    (num : ∀ X : Finset I,X⊆U → X.card=2*k+1 → Miss R k X →
+      (nbr R X x).card+(if x∈X then t else 0)=c) :
+    ∃ f : I→ℚ, (∀ z,f z≠0) ∧
+      ∀ X : Finset I,X⊆U → X.card=2*k+1 → Miss R k X → ∑ z ∈ X,f z=0 := by
+  classical
+  let m:=2*k+1
+  let f (z : I) : ℚ:=((if R x z then (m:ℚ) else 0)+(if z=x then (t:ℚ)*m else 0))-c
+  have big : (c:ℚ) < m := by exact_mod_cast cm
+  have pos : 1≤(c:ℚ) := by exact_mod_cast ct
+  have pos' : 0≤(t:ℚ)*m := by positivity
+  refine ⟨f,?_,?_⟩
+  · intro z
+    unfold f
+    by_cases eq : z=x
+    · subst z
+      rw [if_pos rfl]
+      by_cases r : R x x
+      · rw [if_pos r];linarith
+      rw [if_neg r]
+      by_cases t0 : t=0
+      · rw [t0];simp;linarith
+      have tp : 1≤(t:ℚ) := by exact_mod_cast (show 1≤t by omega)
+      nlinarith
+    rw [if_neg eq]
+    split <;> linarith
+  intro X sub xc miss
+  have formula:=num X sub xc miss
+  have eq : ((nbr R X x).card:ℚ)+(if x∈X then (t:ℚ) else 0)=c := by
+    split <;> split at formula <;> first | contradiction | exact_mod_cast formula
+  have sc : X.card=m:=xc
+  simp only [f,sum_sub_distrib,sum_add_distrib,←sum_filter,sum_const,nsmul_eq_mul,sc]
+  change ((nbr R X x).card:ℚ)*m+((X.filter (fun z => z=x)).card:ℚ)*((t:ℚ)*m)-(m:ℚ)*c=0
+  rw [←eq]
+  by_cases hit : x∈X
+  · rw [if_pos hit,show (X.filter (fun z => z=x))={x} by ext z;simp;grind,card_singleton]
+    push_cast
+    ring
+  rw [if_neg hit,show (X.filter (fun z => z=x))=∅ by ext z;simp;grind,card_empty]
+  push_cast
+  ring
+
+set_option maxHeartbeats 1800000 in
+theorem weighted56 (k : ℕ) (lo : 3≤k)
+    (R : I→I→Prop) (sym : ∀ i j,R i j → R j i) (refl : ∀ i,R i i)
+    (cap : ∀ Y : Finset I, Independent R Y → Y.card≤k) (U : Finset I) (uc : U.card=2*k+4)
+    (outer : ∀ X : Finset I, X.card=2*k+1 → Miss R k X → ∀ x : I,x∉X → 3≤(nbr R X x).card)
+    (sparse : ∀ X : Finset I, X⊆U → 7≤X.card → U.card=X.card+3 →
+      (∀ i∈X,(nbr R X i).card=3) →
+      (∀ i∈U,5≤(nbr R U i).card ∧ (nbr R U i).card≤6) →
+      ∀ i∈U\X,(nbr R X i).card+1=(nbr R U i).card) :
+    ∃ f : I→ℚ, (∀ z,f z≠0) ∧
+      ∀ X : Finset I,X⊆U → X.card=2*k+1 → Miss R k X → ∑ z ∈ X,f z=0 := by
+  classical
+  have shape (X : Finset I) (xc : X.card=2*k+1) (miss : Miss R k X) :=
+    exceptional R sym refl k (by omega) X (card_pos.mp (by omega)) xc.le (fun Y _ => cap Y) miss
+  have deg (X : Finset I) (xc : X.card=2*k+1) (miss : Miss R k X) := (shape X xc miss).2.1
+  have bounds (X : Finset I) (sub : X⊆U) (_xc : X.card=2*k+1) (x : I) :
+      (nbr R X x).card+(U.card-X.card)≥(nbr R U x).card := by
+    have inc : nbr R U x⊆nbr R X x ∪ (U\X) := by
+      intro t h
+      simp only [nbr,mem_filter,mem_union,mem_sdiff] at h ⊢
+      tauto
+    rw [←card_sdiff_of_subset sub]
+    exact (card_le_card inc).trans (card_union_le _ _)
+  by_cases high : ∃ x∈U,6<(nbr R U x).card
+  · obtain ⟨x,hx,high⟩:=high
+    obtain ⟨V,ok⟩:=transversal R sym refl (2*k+1) 3 (by omega) (U.erase x)
+      (by rw [card_erase_of_mem hx];omega)
+    let f (z : I) : ℚ:=(if z∈V then ((2*k+1:ℕ):ℚ) else 0)-1
+    refine ⟨f,?_,?_⟩
+    · intro z
+      have big : 1<((2*k+1:ℕ):ℚ) := by exact_mod_cast (show 1<2*k+1 by omega)
+      unfold f
+      split <;> linarith
+    intro X sub xc miss
+    have out : x∉X := by
+      intro h
+      have := bounds X sub xc x
+      have := deg X xc miss x h
+      omega
+    have one:=ok X (subset_erase.mpr ⟨sub,out⟩) (shape X xc miss)
+    have same : X.filter (fun z => z∈V)=X∩V := by ext z;simp
+    simp only [f,sum_sub_distrib,←sum_filter,same,sum_const,one,xc,nsmul_eq_mul]
+    ring
+  push Not at high
+  by_cases low : ∃ x∈U,(nbr R U x).card≤4
+  · obtain ⟨x,hx,low⟩:=low
+    refine countWeight R x k 3 0 lo (by decide) (by omega) U ?_
+    intro X sub xc miss
+    by_cases xin : x∈X
+    · rw [deg X xc miss x xin];simp
+    have inc : nbr R X x⊆(nbr R U x).erase x := by
+      intro t h
+      obtain ⟨ht,rt⟩:=mem_filter.mp h
+      exact mem_erase.mpr ⟨fun eq => xin (eq ▸ ht),mem_filter.mpr ⟨sub ht,rt⟩⟩
+    have h:=card_le_card inc
+    rw [card_erase_of_mem (show x∈nbr R U x from mem_filter.mpr ⟨hx,refl x⟩)] at h
+    rw [if_neg xin]
+    have := outer X xc miss x xin
+    omega
+  push Not at low
+  have small (i : I) (hi : i∈U) : 5≤(nbr R U i).card ∧ (nbr R U i).card≤6 := ⟨low i hi,high i hi⟩
+  obtain ⟨x,hx⟩:=card_pos.mp (show 0<U.card by omega)
+  have b:=small x hx
+  refine countWeight R x k ((nbr R U x).card-1) ((nbr R U x).card-4) lo (by omega) (by omega) U ?_
+  intro X sub xc miss
+  by_cases hit : x∈X
+  · rw [if_pos hit,deg X xc miss x hit];omega
+  rw [if_neg hit]
+  have := sparse X sub (by omega) (by omega) (deg X xc miss) small x (mem_sdiff.mpr ⟨hx,hit⟩)
+  omega
+
+end LongReturns.Seven56
+
+/- The three omitted vertices must be independent. Every inner vertex
+uses at least two crossing edges, leaving at most one unused incidence
+among the three outer vertices. -/
+namespace LongReturns.Seven56
+open Finset
+
+set_option maxHeartbeats 700000 in
+theorem holes {I : Type} [DecidableEq I] (R : I→I→Prop)
+    (sym : ∀ i j,R i j → R j i) (refl : ∀ i,R i i) (U X : Finset I)
+    (sub : X⊆U) (lo : 7≤X.card) (diff : U.card=X.card+3)
+    (deg : ∀ i∈X,(nbr R X i).card=3)
+    (small : ∀ i∈U,5≤(nbr R U i).card ∧ (nbr R U i).card≤6) :
+    ∀ i∈U\X,(nbr R X i).card+1=(nbr R U i).card := by
+  classical
+  let Y:=U\X
+  have yc : Y.card=3 := by unfold Y;rw [card_sdiff_of_subset sub];omega
+  have yu : Y⊆U:=sdiff_subset
+  have split (i : I) : (nbr R X i).card+(nbr R Y i).card=(nbr R U i).card := by
+    have sep : Disjoint (nbr R X i) (nbr R Y i) := by
+      apply disjoint_left.mpr
+      intro j jx jy
+      exact (mem_sdiff.mp (mem_filter.mp jy).1).2 (mem_filter.mp jx).1
+    rw [←card_union_of_disjoint sep]
+    apply congrArg Finset.card
+    ext j
+    simp only [nbr,Y,mem_filter,mem_union,mem_sdiff]
+    have : j∈X → j∈U := fun h => sub h
+    tauto
+  have flip : (∑ i∈X,(nbr R Y i).card)=(∑ j∈Y,(nbr R X j).card) := by
+    have count (i : I) (S : Finset I) :
+        (nbr R S i).card=∑ j∈S,if R i j then 1 else 0 := by
+      unfold nbr
+      rw [card_eq_sum_ones,sum_filter]
+    simp_rw [count]
+    rw [Finset.sum_comm]
+    apply sum_congr rfl
+    intro j _
+    apply sum_congr rfl
+    intro i _
+    rw [show R i j ↔ R j i from ⟨sym i j,sym j i⟩]
+  have low : (∑ _i∈X,(2:ℕ))≤∑ i∈X,(nbr R Y i).card := by
+    apply sum_le_sum
+    intro i hi
+    have := (small i (sub hi)).1
+    have := split i
+    have := deg i hi
+    omega
+  rw [sum_const,smul_eq_mul,flip] at low
+  have self (i : I) (hi : i∈Y) : i∈nbr R Y i := mem_filter.mpr ⟨hi,refl i⟩
+  have two (i j : I) (hi : i∈Y) (hj : j∈Y) (ne : i≠j) (edge : R i j) :
+      (nbr R X i).card≤4 := by
+    have js : j∈nbr R Y i := mem_filter.mpr ⟨hj,edge⟩
+    have b:=card_le_card (show ({i,j}:Finset I)⊆nbr R Y i from
+      insert_subset_iff.mpr ⟨self i hi,singleton_subset_iff.mpr js⟩)
+    rw [card_pair ne] at b
+    have := split i
+    have := (small i (yu hi)).2
+    omega
+  intro i hi
+  have one : nbr R Y i = {i} := by
+    apply Subset.antisymm _ (singleton_subset_iff.mpr (self i hi))
+    intro j hj
+    obtain ⟨jy,edge⟩:=mem_filter.mp hj
+    apply mem_singleton.mpr
+    by_contra neq
+    have ne : j≠i := neq
+    have ci:=two i j hi jy ne.symm edge
+    have cj:=two j i jy hi ne (sym i j edge)
+    have upper : (∑ t∈Y,((nbr R X t).card+(if t=i then 1 else 0)+(if t=j then 1 else 0)))
+        ≤ ∑ _t∈Y,(5:ℕ) := by
+      apply sum_le_sum
+      intro t ht
+      by_cases ti : t=i
+      · subst t
+        simp [ne.symm,show (nbr R X i).card+1≤5 by omega]
+      by_cases tj : t=j
+      · subst t
+        simp [ne,show (nbr R X j).card+1≤5 by omega]
+      simp only [if_neg ti,if_neg tj,add_zero]
+      have := card_pos.mpr ⟨t,self t ht⟩
+      have := split t
+      have := (small t (yu ht)).2
+      omega
+    have iy : i∈Y:=hi
+    simp only [sum_add_distrib,sum_ite_eq',if_pos iy,if_pos jy,sum_const,smul_eq_mul,yc] at upper
+    omega
+  have b:=split i
+  rwa [one,card_singleton] at b
+
+end LongReturns.Seven56
+
+/- An outside vertex must meet both independent halves obtained by
+deleting any one of its neighbours in the exceptional graph. -/
+namespace LongReturns.Seven56
+open Finset CommonCore
+
+set_option maxHeartbeats 1400000 in
+theorem outer56 {I : Type} [DecidableEq I] [Fintype I]
+    (R : I→I→Prop) (sym : ∀ i j,R i j → R j i) (refl : ∀ i,R i i)
+    (k : ℕ) (lo : 3≤k) (X : Finset I) (xc : X.card=2*k+1)
+    (cap : ∀ Y : Finset I,Independent R Y → Y.card≤k)
+    (avoid : Miss R k X) (x : I) (out : x∉X) : 3≤(nbr R X x).card := by
+  classical
+  have inside (Y : Finset I) (_ : Y⊆X) (h : Independent R Y) := cap Y h
+  have meet (Y : Finset I) (s : Y⊆X) (c : Y.card=k) (h : Independent R Y) :
+      ∃ p∈Y,R x p := by
+    by_contra! no
+    have big := cap (insert x Y) (by
+      intro i hi j hj d
+      rcases mem_insert.mp hi with rfl|a <;> rcases mem_insert.mp hj with rfl|b
+      · exact (d rfl).elim
+      · exact no j b
+      · exact fun e => no i a (sym _ _ e)
+      · exact h _ a _ b d)
+    rw [card_insert_of_notMem (fun m => out (s m)),c] at big
+    omega
+  have pos : X.Nonempty := card_pos.mp (by omega)
+  have deg := (regular R sym refl k (by omega) X pos xc.le inside avoid).2
+  obtain ⟨z,hz⟩ := pos
+  obtain ⟨Y,ys,yc,yi,_,_⟩ := avoid z hz z hz (refl _)
+  obtain ⟨y,hy,xy⟩ := meet Y ys yc yi
+  have yx := ys hy
+  have nn (i j : I) : j∈nbr R X i ↔ j∈X ∧ R i j := by simp [nbr]
+  have count : ((nbr R X y).erase y).card=2 := by
+    rw [card_erase_of_mem ((nn _ _).mpr ⟨yx,refl y⟩),deg y yx]
+  obtain ⟨a,ha,b,hb,ab⟩ := one_lt_card.mp (show 1<((nbr R X y).erase y).card by omega)
+  have pair : ({a,b} : Finset I)=(nbr R X y).erase y :=
+    eq_of_subset_of_card_le (insert_subset ha (singleton_subset_iff.mpr hb))
+      (by rw [card_pair ab,count])
+  obtain ⟨ax,ya⟩ := (nn _ _).mp (mem_erase.mp ha).2
+  obtain ⟨bx,yb⟩ := (nn _ _).mp (mem_erase.mp hb).2
+  obtain ⟨A,asub,ac,ai,yao,ao⟩ := avoid y yx a ax ya
+  obtain ⟨B,bsub,bc,bi,ybo,bo⟩ := avoid y yx b bx yb
+  have dis : Disjoint A B := by
+    by_contra bad
+    have lower := strictHall R sym refl k X inside avoid (A∩B)
+      (inter_subset_left.trans asub)
+      (fun i hi j hj => ai i (mem_inter.mp hi).1 j (mem_inter.mp hj).1)
+      (not_disjoint_iff_nonempty_inter.mp bad)
+    have sub : extN R X (A∩B) ⊆ (X\(A∪B)).erase y := by
+      intro t ht
+      obtain ⟨tx,i,hi,d,e⟩ := (edges _ _ _ _).mp ht
+      obtain ⟨ia,ib⟩ := mem_inter.mp hi
+      refine mem_erase.mpr ⟨?_,mem_sdiff.mpr ⟨tx,?_⟩⟩
+      · intro h
+        subst t
+        have u : i∈({a,b} : Finset I) := by
+          rw [pair]
+          exact mem_erase.mpr ⟨d,(nn _ _).mpr ⟨asub ia,sym _ _ e⟩⟩
+        rcases mem_insert.mp u with rfl|ib'
+        · exact ao ia
+        · exact bo (mem_singleton.mp ib' ▸ ib)
+      · intro m
+        rcases mem_union.mp m with ta|tb
+        · exact ai _ ia _ ta d e
+        · exact bi _ ib _ tb d e
+    have upper := card_le_card sub
+    have absent : y∈X\(A∪B) := mem_sdiff.mpr ⟨yx,by simp [yao,ybo]⟩
+    rw [card_erase_of_mem absent,card_sdiff_of_subset (union_subset asub bsub)] at upper
+    have eq := card_union_add_card_inter A B
+    omega
+  obtain ⟨u,ua,xu⟩ := meet A asub ac ai
+  obtain ⟨v,vb,xv⟩ := meet B bsub bc bi
+  have sub : ({y,u,v} : Finset I) ⊆ nbr R X x :=
+    insert_subset ((nn _ _).mpr ⟨yx,xy⟩) (insert_subset ((nn _ _).mpr ⟨asub ua,xu⟩)
+      (singleton_subset_iff.mpr ((nn _ _).mpr ⟨bsub vb,xv⟩)))
+  have ne : u≠v := fun e => disjoint_left.mp dis ua (e.symm ▸ vb)
+  have miss : y∉({u,v} : Finset I) := by
+    intro h
+    rcases mem_insert.mp h with rfl|eq
+    · exact yao ua
+    · exact ybo ((mem_singleton.mp eq).symm ▸ vb)
+  have result := card_le_card sub
+  rw [card_insert_of_notMem miss,card_pair ne] at result
+  exact result
+
+end LongReturns.Seven56
+
+/- A scalar witness on the larger image eliminates exceptional images
+of full first rank in one more affine-span step. -/
+namespace LongReturns.Seven56
+open Finset CommonCore ChromaticFive
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+
+theorem selectWeighted (M : DFA α Q) (hs : M.IsSynchronizing) (k : ℕ) (pos : 0<k)
+    (u b : List α) (ru : (univ.image (fun q => M.evalFrom q u)).card≤k)
+    (U : Finset Q) (sub : (univ.image (fun q => M.evalFrom q b))⊆U)
+    (P : Finset Q→Prop) (f : Q→ℚ) (nz : ∀ z,f z≠0)
+    (ok : ∀ X : Finset Q,X⊆U → X.card=k → P X → ∑ z∈X,f z=0) :
+    ∃ w : List α,w.length≤u.length+b.length+(Fintype.card Q-1) ∧
+      (univ.image (fun q => M.evalFrom q w)).card≤k ∧
+      ¬((univ.image (fun q => M.evalFrom q w)).card=k ∧
+        P (univ.image (fun q => M.evalFrom q w))) := by
+  classical
+  let Y:=univ.image (fun q => M.evalFrom q u)
+  by_cases eq : Y.card=k
+  swap
+  · exact ⟨u,by omega,ru,fun bad => eq bad.1⟩
+  let idx : Fin k ≃ Y := (Fintype.equivFinOfCardEq (by rw [Fintype.card_coe,eq])).symm
+  obtain ⟨v,vl,fail⟩:=CommonCore.breakCount k (by omega) M hs
+    (fun z => f (M.evalFrom z b)) (fun i => (idx i).val) (fun z => nz _)
+  let g (i : Fin k) := M.evalFrom (M.evalFrom (idx i).val v) b
+  let Z := univ.image g
+  have image : (univ.image (fun q => M.evalFrom q (u++v++b)))=Z := by
+    ext z
+    constructor
+    · intro h
+      obtain ⟨q,_,rfl⟩:=mem_image.mp h
+      let y : Y := ⟨_,mem_image_of_mem _ (mem_univ q)⟩
+      refine mem_image.mpr ⟨idx.symm y,mem_univ _,?_⟩
+      simp [g,y,DFA.evalFrom_of_append]
+    · intro h
+      obtain ⟨i,_,rfl⟩:=mem_image.mp h
+      obtain ⟨q,_,hq⟩:=mem_image.mp (idx i).property
+      refine mem_image.mpr ⟨q,mem_univ _,?_⟩
+      simp [g,DFA.evalFrom_of_append,hq]
+  have small : Z.card≤k:=card_image_le.trans (by simp)
+  refine ⟨u++v++b,by simp only [List.length_append];omega,by rw [image];exact small,?_⟩
+  rw [image]
+  intro bad
+  have inside : Z⊆U := by
+    intro z h
+    obtain ⟨i,_,rfl⟩:=mem_image.mp h
+    exact sub (mem_image_of_mem _ (mem_univ _))
+  have inj : Set.InjOn g (univ : Finset (Fin k)) :=
+    injOn_of_card_image_eq (by change Z.card=_;rw [bad.1];simp)
+  apply fail
+  change (∑ i, f (g i))=0
+  rw [←sum_image inj]
+  change (∑ z∈Z, f z)=0
+  exact ok _ inside bad.1 bad.2
+
+theorem twoWide (M : DFA α Q) (hs : M.IsSynchronizing) (k : ℕ)
+    (lo : 3≤k) (ge : 2*k+4≤Fintype.card Q)
+    (u b : List α)
+    (ru : (univ.image (fun q => M.evalFrom q u)).card≤2*k+1)
+    (rb : (univ.image (fun q => M.evalFrom q b)).card≤2*k+4)
+    (B : ℕ) (price : PairIn M (k+1) B)
+    (exist : ∀ (R : Q→Q→Prop), (∀ i j,R i j → R j i) → (∀ i,R i i) →
+      (∀ Y : Finset Q, CommonCore.Independent R Y → Y.card≤k) →
+      ∀ U : Finset Q, U.card=2*k+4 → ∃ f : Q→ℚ, (∀ z,f z≠0) ∧
+      ∀ X : Finset Q,X⊆U → X.card=2*k+1 → Miss R k X → ∑ z ∈ X,f z=0) :
+    PairIn M k (B+u.length+b.length+2*(Fintype.card Q-1)) := by
+  let R := Cheap M B
+  have sym (i j : Q) (h : R i j) : R j i:=h.symm
+  have refl (i : Q) : R i i:=Cheap.refl _ _ _
+  have cap : ∀ Y : Finset Q, Independent R Y → Y.card≤k:=upper M k B price
+  obtain ⟨U,sub,_,uc⟩:=exists_subsuperset_card_eq
+    (subset_univ (univ.image (fun q => M.evalFrom q b))) rb (by simpa using ge)
+  obtain ⟨f,nz,ok⟩:=exist R sym refl cap U uc
+  obtain ⟨w,wl,small,good⟩:=selectWeighted M hs (2*k+1) (by omega)
+    u b ru U sub (Miss R k) f nz ok
+  have pos : (univ.image (fun q => M.evalFrom q w)).Nonempty:=
+    ⟨_,mem_image_of_mem _ (mem_univ M.start)⟩
+  have hit : ¬Miss R k (univ.image (fun q => M.evalFrom q w)) := by
+    intro avoid
+    exact good ⟨(regular R sym refl k (by omega) _ pos small (fun X _ => cap X) avoid).1,avoid⟩
+  exact SplitWindow.relax (testEdge M hs k B (by omega) w hit) (by omega)
+
+end LongReturns.Seven56
+
+/- At k at least three the second independent projection can be three
+labels larger than the first. No transitivity or strong connectivity. -/
+namespace LongReturns.Seven56
+open Finset CommonCore ChromaticFive
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+
+theorem threeExtra (M : DFA α Q) (hs : M.IsSynchronizing) (k : ℕ)
+    (lo : 3≤k) (ge : 2*k+4≤Fintype.card Q)
+    (u b : List α)
+    (ru : (univ.image (fun q => M.evalFrom q u)).card≤2*k+1)
+    (rb : (univ.image (fun q => M.evalFrom q b)).card≤2*k+4)
+    (B : ℕ) (price : PairIn M (k+1) B) :
+    PairIn M k (B+u.length+b.length+2*(Fintype.card Q-1)) := by
+  refine twoWide M hs k lo ge u b ru rb B price ?_
+  intro R sym refl cap U uc
+  exact weighted56 k lo R sym refl cap U uc
+    (fun X xc miss => outer56 R sym refl k lo X xc cap miss)
+    (fun X => holes R sym refl U X)
+
+end LongReturns.Seven56
+
+/- Two independent low-rank words. All collision prices concern
+arbitrary subsets of physical states of the specified cardinality. -/
+namespace LongReturns.Prices56
+open Finset ChromaticFive LowWord.Reuse OddCycle
+open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+
+theorem shortOdd56 : Palette55.ShortOddCover := by
+  intro g r ge odd size I dec R sym U uc small
+  exact OddProjection.rainbow sym ge odd U (by omega) small
+
+theorem advance (M : DFA α Q) (k B : ℕ) (p : PairIn M k B) (b : List α)
+    (rank : (univ.image (fun q => M.evalFrom q b)).card ≤ k) :
+    ∃ u : List α, u.length ≤ b.length+B ∧
+      (univ.image (fun q => M.evalFrom q u)).card ≤ k-1 := by
+  obtain ⟨u,ul,hu⟩ := ChromaticFive.drop M k B p _ rank
+  refine ⟨b++u,by rw [List.length_append];omega,?_⟩
+  simpa [image_image,Function.comp_def,DFA.evalFrom_of_append] using hu
+
+set_option maxHeartbeats 3600000 in
+set_option maxRecDepth 8192 in
+theorem elevenTwo (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 11≤Fintype.card Q)
+    (b u10 : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤11)
+    (r10 : (univ.image (fun q => M.evalFrom q u10)).card≤10) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+423≤41*b.length+35*u10.length+75*Fintype.card Q := by
+  have p10:=start M hs u10 10 (by decide) (by omega) r10
+  obtain ⟨u9,l9,r9⟩:=advance M 10 _ p10 u10 r10
+  have p9:=reuse M hs b 9 11 8 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p10
+  obtain ⟨u8,l8,r8⟩:=advance M 9 _ p9 u9 r9
+  have p8:=reuse M hs b 8 11 6 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p9
+  obtain ⟨u7,l7,r7⟩:=advance M 8 _ p8 u8 r8
+  have p7:=reuse M hs b 7 11 4 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p8
+  obtain ⟨u6,l6,r6⟩:=advance M 7 _ p7 u7 r7
+  have p6:=reuse M hs b 6 11 2 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p7
+  obtain ⟨u5,l5,r5⟩:=advance M 6 _ p6 u6 r6
+  have p5:=reuse M hs u10 5 10 1 (by decide) (by omega)
+    (by decide) (by decide) (by decide) r10 _ p6
+  obtain ⟨u4,l4,r4⟩:=advance M 5 _ p5 u5 r5
+  have p4:=Seven56.twoWords M hs 4 (by decide) (by omega) u9 b
+    (by omega) (by omega) _ p5
+  obtain ⟨u3,l3,r3⟩:=advance M 4 _ p4 u4 r4
+  have p3:=Seven56.twoWords M hs 3 (by decide) (by omega) u7 u9
+    (by omega) (by omega) _ p4
+  obtain ⟨u2,l2,r2⟩:=advance M 3 _ p3 u3 r3
+  have c3:=fourPaint M _ p3
+  have c5:=globalStep M 4 _ _ (by decide) c3 p5
+  have c7:=Palette55.step M hs b 7 11 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c5
+  have c9:=Palette55.step M hs b 9 11 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c7
+  have p2:=AffinePrices.payRank M hs u10 10 _ (by omega) (by omega) c9
+  obtain ⟨w,wl,hw⟩:=advance M 2 _ p2 u2 r2
+  exact ⟨w,sync_of_one M hw,by omega⟩
+
+theorem eleven (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 11≤Fintype.card Q)
+    (b : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤11) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+773≤111*b.length+110*Fintype.card Q := by
+  have p:=start M hs b 11 (by decide) ge rank
+  obtain ⟨u,ul,ru⟩:=advance M 11 _ p b rank
+  obtain ⟨w,hw,wl⟩:=elevenTwo M hs ge b u rank ru
+  exact ⟨w,hw,by omega⟩
+
+end LongReturns.Prices56
+
+/- Uniform prices for words chosen independently, including transient states. -/
+namespace LongReturns.Prices56
+open Finset ChromaticFive LowWord.Reuse OddCycle
+open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+
+set_option maxHeartbeats 3600000 in
+set_option maxRecDepth 8192 in
+theorem tenExtraTwo (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 11≤Fintype.card Q)
+    (b u9 : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤10)
+    (r9 : (univ.image (fun q => M.evalFrom q u9)).card≤9) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+260≤33*b.length+21*u9.length+53*Fintype.card Q := by
+  have p9:=start M hs u9 9 (by decide) (by omega) r9
+  obtain ⟨u8,l8,r8⟩:=advance M 9 _ p9 u9 r9
+  have p8:=reuse M hs b 8 10 7 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p9
+  obtain ⟨u7,l7,r7⟩:=advance M 8 _ p8 u8 r8
+  have p7:=reuse M hs b 7 10 5 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p8
+  obtain ⟨u6,l6,r6⟩:=advance M 7 _ p7 u7 r7
+  have p6:=reuse M hs b 6 10 3 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p7
+  obtain ⟨u5,l5,r5⟩:=advance M 6 _ p6 u6 r6
+  have p5:=reuse M hs b 5 10 1 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p6
+  obtain ⟨u4,l4,r4⟩:=advance M 5 _ p5 u5 r5
+  have p4:=Seven56.twoWords M hs 4 (by decide) (by omega) u9 b
+    (by omega) (by omega) _ p5
+  obtain ⟨u3,l3,r3⟩:=advance M 4 _ p4 u4 r4
+  have p3:=Seven56.threeExtra M hs 3 (by decide) (by omega) u7 b
+    (by omega) (by omega) _ p4
+  obtain ⟨u2,l2,r2⟩:=advance M 3 _ p3 u3 r3
+  have c3:=fourPaint M _ p3
+  have c5:=Palette55.step M hs u7 5 7 (by decide) (by decide) r7
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c3
+  have c7:=Palette55.step M hs b 7 10 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c5
+  have c9:=Palette55.step M hs b 9 10 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c7
+  have p2:=AffinePrices.payRank M hs b 10 _ (by omega) (by omega) c9
+  obtain ⟨w,wl,hw⟩:=advance M 2 _ p2 u2 r2
+  exact ⟨w,sync_of_one M hw,by omega⟩
+
+theorem tenExtra (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 11≤Fintype.card Q)
+    (b : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤10) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+449≤75*b.length+74*Fintype.card Q := by
+  have p:=start M hs b 10 (by decide) (by omega) rank
+  obtain ⟨u,ul,ru⟩:=advance M 10 _ p b rank
+  obtain ⟨w,hw,wl⟩:=tenExtraTwo M hs ge b u rank ru
+  exact ⟨w,hw,by omega⟩
+
+
+set_option maxHeartbeats 3600000 in
+set_option maxRecDepth 8192 in
+theorem tenExtraLongTwo (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 11≤Fintype.card Q)
+    (b u9 : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤10)
+    (r9 : (univ.image (fun q => M.evalFrom q u9)).card≤9) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+257≤36*b.length+19*u9.length+54*Fintype.card Q := by
+  have p9:=start M hs u9 9 (by decide) (by omega) r9
+  obtain ⟨u8,l8,r8⟩:=advance M 9 _ p9 u9 r9
+  have p8:=reuse M hs b 8 10 7 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p9
+  obtain ⟨u7,l7,r7⟩:=advance M 8 _ p8 u8 r8
+  have p7:=reuse M hs b 7 10 5 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p8
+  obtain ⟨u6,l6,r6⟩:=advance M 7 _ p7 u7 r7
+  have p6:=reuse M hs b 6 10 3 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p7
+  obtain ⟨u5,l5,r5⟩:=advance M 6 _ p6 u6 r6
+  have p5:=reuse M hs b 5 10 1 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p6
+  obtain ⟨u4,l4,r4⟩:=advance M 5 _ p5 u5 r5
+  have p4:=Seven56.twoWords M hs 4 (by decide) (by omega) u9 b
+    (by omega) (by omega) _ p5
+  obtain ⟨u3,l3,r3⟩:=advance M 4 _ p4 u4 r4
+  have p3:=Seven56.threeExtra M hs 3 (by decide) (by omega) u7 b
+    (by omega) (by omega) _ p4
+  obtain ⟨u2,l2,r2⟩:=advance M 3 _ p3 u3 r3
+  have c3:=fourPaint M _ p3
+  have c5:=globalStep M 4 _ _ (by decide) c3 p5
+  have c7:=Palette55.step M hs b 7 10 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c5
+  have c9:=Palette55.step M hs b 9 10 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c7
+  have p2:=AffinePrices.payRank M hs b 10 _ (by omega) (by omega) c9
+  obtain ⟨w,wl,hw⟩:=advance M 2 _ p2 u2 r2
+  exact ⟨w,sync_of_one M hw,by omega⟩
+
+theorem tenExtraLong (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 11≤Fintype.card Q)
+    (b : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤10) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+428≤74*b.length+73*Fintype.card Q := by
+  have p:=start M hs b 10 (by decide) (by omega) rank
+  obtain ⟨u,ul,ru⟩:=advance M 10 _ p b rank
+  obtain ⟨w,hw,wl⟩:=tenExtraLongTwo M hs ge b u rank ru
+  exact ⟨w,hw,by omega⟩
+
+
+set_option maxHeartbeats 3600000 in
+set_option maxRecDepth 8192 in
+theorem elevenExtraTwo (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 11≤Fintype.card Q)
+    (b u10 : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤11)
+    (r10 : (univ.image (fun q => M.evalFrom q u10)).card≤10) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+405≤41*b.length+33*u10.length+73*Fintype.card Q := by
+  have p10:=start M hs u10 10 (by decide) (by omega) r10
+  obtain ⟨u9,l9,r9⟩:=advance M 10 _ p10 u10 r10
+  have p9:=reuse M hs b 9 11 8 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p10
+  obtain ⟨u8,l8,r8⟩:=advance M 9 _ p9 u9 r9
+  have p8:=reuse M hs b 8 11 6 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p9
+  obtain ⟨u7,l7,r7⟩:=advance M 8 _ p8 u8 r8
+  have p7:=reuse M hs b 7 11 4 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p8
+  obtain ⟨u6,l6,r6⟩:=advance M 7 _ p7 u7 r7
+  have p6:=reuse M hs b 6 11 2 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p7
+  obtain ⟨u5,l5,r5⟩:=advance M 6 _ p6 u6 r6
+  have p5:=reuse M hs u10 5 10 1 (by decide) (by omega)
+    (by decide) (by decide) (by decide) r10 _ p6
+  obtain ⟨u4,l4,r4⟩:=advance M 5 _ p5 u5 r5
+  have p4:=Seven56.twoWords M hs 4 (by decide) (by omega) u9 b
+    (by omega) (by omega) _ p5
+  obtain ⟨u3,l3,r3⟩:=advance M 4 _ p4 u4 r4
+  have p3:=Seven56.threeExtra M hs 3 (by decide) (by omega) u7 u10
+    (by omega) (by omega) _ p4
+  obtain ⟨u2,l2,r2⟩:=advance M 3 _ p3 u3 r3
+  have c3:=fourPaint M _ p3
+  have c5:=globalStep M 4 _ _ (by decide) c3 p5
+  have c7:=Palette55.step M hs b 7 11 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c5
+  have c9:=Palette55.step M hs b 9 11 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c7
+  have p2:=AffinePrices.payRank M hs u10 10 _ (by omega) (by omega) c9
+  obtain ⟨w,wl,hw⟩:=advance M 2 _ p2 u2 r2
+  exact ⟨w,sync_of_one M hw,by omega⟩
+
+theorem elevenExtra (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 11≤Fintype.card Q)
+    (b : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤11) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+735≤107*b.length+106*Fintype.card Q := by
+  have p:=start M hs b 11 (by decide) (by omega) rank
+  obtain ⟨u,ul,ru⟩:=advance M 11 _ p b rank
+  obtain ⟨w,hw,wl⟩:=elevenExtraTwo M hs ge b u rank ru
+  exact ⟨w,hw,by omega⟩
+
+
+end LongReturns.Prices56
+
+/- Uniform prices for words chosen independently, including transient states. -/
+namespace LongReturns.Prices56
+open Finset ChromaticFive LowWord.Reuse OddCycle
+open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+
+set_option maxHeartbeats 3600000 in
+set_option maxRecDepth 8192 in
+theorem sevenTwo (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 7≤Fintype.card Q)
+    (b u6 : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤7)
+    (r6 : (univ.image (fun q => M.evalFrom q u6)).card≤6) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+54≤8*b.length+9*u6.length+16*Fintype.card Q := by
+  have p6:=start M hs u6 6 (by decide) (by omega) r6
+  obtain ⟨u5,l5,r5⟩:=advance M 6 _ p6 u6 r6
+  have p5:=reuse M hs b 5 7 4 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p6
+  obtain ⟨u4,l4,r4⟩:=advance M 5 _ p5 u5 r5
+  have p4:=reuse M hs b 4 7 2 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p5
+  obtain ⟨u3,l3,r3⟩:=advance M 4 _ p4 u4 r4
+  have p3:=reuse M hs u6 3 6 1 (by decide) (by omega)
+    (by decide) (by decide) (by decide) r6 _ p4
+  obtain ⟨u2,l2,r2⟩:=advance M 3 _ p3 u3 r3
+  have c3:=fourPaint M _ p3
+  have c5:=Palette55.step M hs b 5 7 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c3
+  have p2:=AffinePrices.payRank M hs u6 6 _ (by omega) (by omega) c5
+  obtain ⟨w,wl,hw⟩:=advance M 2 _ p2 u2 r2
+  exact ⟨w,sync_of_one M hw,by omega⟩
+
+theorem seven (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 7≤Fintype.card Q)
+    (b : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤7) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+108≤26*b.length+25*Fintype.card Q := by
+  have p:=start M hs b 7 (by decide) ge rank
+  obtain ⟨u,ul,ru⟩:=advance M 7 _ p b rank
+  obtain ⟨w,hw,wl⟩:=sevenTwo M hs ge b u rank ru
+  exact ⟨w,hw,by omega⟩
+
+
+set_option maxHeartbeats 3600000 in
+set_option maxRecDepth 8192 in
+theorem eightTwo (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 8≤Fintype.card Q)
+    (b u7 : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤8)
+    (r7 : (univ.image (fun q => M.evalFrom q u7)).card≤7) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+101≤14*b.length+12*u7.length+25*Fintype.card Q := by
+  have p7:=start M hs u7 7 (by decide) (by omega) r7
+  obtain ⟨u6,l6,r6⟩:=advance M 7 _ p7 u7 r7
+  have p6:=reuse M hs b 6 8 5 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p7
+  obtain ⟨u5,l5,r5⟩:=advance M 6 _ p6 u6 r6
+  have p5:=reuse M hs b 5 8 3 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p6
+  obtain ⟨u4,l4,r4⟩:=advance M 5 _ p5 u5 r5
+  have p4:=reuse M hs b 4 8 1 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p5
+  obtain ⟨u3,l3,r3⟩:=advance M 4 _ p4 u4 r4
+  have p3:=reuse M hs u6 3 6 1 (by decide) (by omega)
+    (by decide) (by decide) (by decide) r6 _ p4
+  obtain ⟨u2,l2,r2⟩:=advance M 3 _ p3 u3 r3
+  have c3:=fourPaint M _ p3
+  have c5:=Palette55.step M hs u7 5 7 (by decide) (by decide) r7
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c3
+  have c7:=Palette55.step M hs b 7 8 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c5
+  have p2:=AffinePrices.payRank M hs b 8 _ (by omega) (by omega) c7
+  obtain ⟨w,wl,hw⟩:=advance M 2 _ p2 u2 r2
+  exact ⟨w,sync_of_one M hw,by omega⟩
+
+theorem eight (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 8≤Fintype.card Q)
+    (b : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤8) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+185≤38*b.length+37*Fintype.card Q := by
+  have p:=start M hs b 8 (by decide) ge rank
+  obtain ⟨u,ul,ru⟩:=advance M 8 _ p b rank
+  obtain ⟨w,hw,wl⟩:=eightTwo M hs ge b u rank ru
+  exact ⟨w,hw,by omega⟩
+
+
+set_option maxHeartbeats 3600000 in
+set_option maxRecDepth 8192 in
+theorem nineTwo (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 9≤Fintype.card Q)
+    (b u8 : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤9)
+    (r8 : (univ.image (fun q => M.evalFrom q u8)).card≤8) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+152≤18*b.length+18*u8.length+35*Fintype.card Q := by
+  have p8:=start M hs u8 8 (by decide) (by omega) r8
+  obtain ⟨u7,l7,r7⟩:=advance M 8 _ p8 u8 r8
+  have p7:=reuse M hs b 7 9 6 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p8
+  obtain ⟨u6,l6,r6⟩:=advance M 7 _ p7 u7 r7
+  have p6:=reuse M hs b 6 9 4 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p7
+  obtain ⟨u5,l5,r5⟩:=advance M 6 _ p6 u6 r6
+  have p5:=reuse M hs b 5 9 2 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p6
+  obtain ⟨u4,l4,r4⟩:=advance M 5 _ p5 u5 r5
+  have p4:=reuse M hs u8 4 8 1 (by decide) (by omega)
+    (by decide) (by decide) (by decide) r8 _ p5
+  obtain ⟨u3,l3,r3⟩:=advance M 4 _ p4 u4 r4
+  have p3:=Seven56.twoWords M hs 3 (by decide) (by omega) u7 b
+    (by omega) (by omega) _ p4
+  obtain ⟨u2,l2,r2⟩:=advance M 3 _ p3 u3 r3
+  have c3:=fourPaint M _ p3
+  have c5:=Palette55.step M hs u7 5 7 (by decide) (by decide) r7
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c3
+  have c7:=Palette55.step M hs b 7 9 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c5
+  have p2:=AffinePrices.payRank M hs u8 8 _ (by omega) (by omega) c7
+  obtain ⟨w,wl,hw⟩:=advance M 2 _ p2 u2 r2
+  exact ⟨w,sync_of_one M hw,by omega⟩
+
+theorem nine (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 9≤Fintype.card Q)
+    (b : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤9) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+296≤54*b.length+53*Fintype.card Q := by
+  have p:=start M hs b 9 (by decide) ge rank
+  obtain ⟨u,ul,ru⟩:=advance M 9 _ p b rank
+  obtain ⟨w,hw,wl⟩:=nineTwo M hs ge b u rank ru
+  exact ⟨w,hw,by omega⟩
+
+
+set_option maxHeartbeats 3600000 in
+set_option maxRecDepth 8192 in
+theorem tenTwo (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 10≤Fintype.card Q)
+    (b u9 : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤10)
+    (r9 : (univ.image (fun q => M.evalFrom q u9)).card≤9) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+281≤28*b.length+26*u9.length+53*Fintype.card Q := by
+  have p9:=start M hs u9 9 (by decide) (by omega) r9
+  obtain ⟨u8,l8,r8⟩:=advance M 9 _ p9 u9 r9
+  have p8:=reuse M hs b 8 10 7 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p9
+  obtain ⟨u7,l7,r7⟩:=advance M 8 _ p8 u8 r8
+  have p7:=reuse M hs b 7 10 5 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p8
+  obtain ⟨u6,l6,r6⟩:=advance M 7 _ p7 u7 r7
+  have p6:=reuse M hs b 6 10 3 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p7
+  obtain ⟨u5,l5,r5⟩:=advance M 6 _ p6 u6 r6
+  have p5:=reuse M hs b 5 10 1 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p6
+  obtain ⟨u4,l4,r4⟩:=advance M 5 _ p5 u5 r5
+  have p4:=reuse M hs u8 4 8 1 (by decide) (by omega)
+    (by decide) (by decide) (by decide) r8 _ p5
+  obtain ⟨u3,l3,r3⟩:=advance M 4 _ p4 u4 r4
+  have p3:=Seven56.twoWords M hs 3 (by decide) (by omega) u7 u9
+    (by omega) (by omega) _ p4
+  obtain ⟨u2,l2,r2⟩:=advance M 3 _ p3 u3 r3
+  have c3:=fourPaint M _ p3
+  have c5:=Palette55.step M hs u7 5 7 (by decide) (by decide) r7
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c3
+  have c7:=Palette55.step M hs b 7 10 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c5
+  have c9:=Palette55.step M hs b 9 10 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c7
+  have p2:=AffinePrices.payRank M hs b 10 _ (by omega) (by omega) c9
+  obtain ⟨w,wl,hw⟩:=advance M 2 _ p2 u2 r2
+  exact ⟨w,sync_of_one M hw,by omega⟩
+
+theorem ten (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 10≤Fintype.card Q)
+    (b : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤10) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+515≤80*b.length+79*Fintype.card Q := by
+  have p:=start M hs b 10 (by decide) ge rank
+  obtain ⟨u,ul,ru⟩:=advance M 10 _ p b rank
+  obtain ⟨w,hw,wl⟩:=tenTwo M hs ge b u rank ru
+  exact ⟨w,hw,by omega⟩
+
+
+end LongReturns.Prices56
+
+/- Uniform prices for words chosen independently, including transient states. -/
+namespace LongReturns.Prices56
+open Finset ChromaticFive LowWord.Reuse OddCycle
+open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+
+set_option maxHeartbeats 3600000 in
+set_option maxRecDepth 8192 in
+theorem eightWideTwo (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 9≤Fintype.card Q)
+    (b u7 : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤8)
+    (r7 : (univ.image (fun q => M.evalFrom q u7)).card≤7) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+91≤16*b.length+10*u7.length+25*Fintype.card Q := by
+  have p7:=start M hs u7 7 (by decide) (by omega) r7
+  obtain ⟨u6,l6,r6⟩:=advance M 7 _ p7 u7 r7
+  have p6:=reuse M hs b 6 8 5 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p7
+  obtain ⟨u5,l5,r5⟩:=advance M 6 _ p6 u6 r6
+  have p5:=reuse M hs b 5 8 3 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p6
+  obtain ⟨u4,l4,r4⟩:=advance M 5 _ p5 u5 r5
+  have p4:=reuse M hs b 4 8 1 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p5
+  obtain ⟨u3,l3,r3⟩:=advance M 4 _ p4 u4 r4
+  have p3:=Seven56.twoWords M hs 3 (by decide) (by omega) u7 b
+    (by omega) (by omega) _ p4
+  obtain ⟨u2,l2,r2⟩:=advance M 3 _ p3 u3 r3
+  have c3:=fourPaint M _ p3
+  have c5:=Palette55.step M hs u7 5 7 (by decide) (by decide) r7
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c3
+  have c7:=Palette55.step M hs b 7 8 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c5
+  have p2:=AffinePrices.payRank M hs b 8 _ (by omega) (by omega) c7
+  obtain ⟨w,wl,hw⟩:=advance M 2 _ p2 u2 r2
+  exact ⟨w,sync_of_one M hw,by omega⟩
+
+theorem eightWide (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 9≤Fintype.card Q)
+    (b : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤8) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+161≤36*b.length+35*Fintype.card Q := by
+  have p:=start M hs b 8 (by decide) (by omega) rank
+  obtain ⟨u,ul,ru⟩:=advance M 8 _ p b rank
+  obtain ⟨w,hw,wl⟩:=eightWideTwo M hs ge b u rank ru
+  exact ⟨w,hw,by omega⟩
+
+
+set_option maxHeartbeats 3600000 in
+set_option maxRecDepth 8192 in
+theorem tenWideTwo (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 11≤Fintype.card Q)
+    (b u9 : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤10)
+    (r9 : (univ.image (fun q => M.evalFrom q u9)).card≤9) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+260≤31*b.length+23*u9.length+53*Fintype.card Q := by
+  have p9:=start M hs u9 9 (by decide) (by omega) r9
+  obtain ⟨u8,l8,r8⟩:=advance M 9 _ p9 u9 r9
+  have p8:=reuse M hs b 8 10 7 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p9
+  obtain ⟨u7,l7,r7⟩:=advance M 8 _ p8 u8 r8
+  have p7:=reuse M hs b 7 10 5 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p8
+  obtain ⟨u6,l6,r6⟩:=advance M 7 _ p7 u7 r7
+  have p6:=reuse M hs b 6 10 3 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p7
+  obtain ⟨u5,l5,r5⟩:=advance M 6 _ p6 u6 r6
+  have p5:=reuse M hs b 5 10 1 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p6
+  obtain ⟨u4,l4,r4⟩:=advance M 5 _ p5 u5 r5
+  have p4:=Seven56.twoWords M hs 4 (by decide) (by omega) u9 b
+    (by omega) (by omega) _ p5
+  obtain ⟨u3,l3,r3⟩:=advance M 4 _ p4 u4 r4
+  have p3:=Seven56.twoWords M hs 3 (by decide) (by omega) u7 u9
+    (by omega) (by omega) _ p4
+  obtain ⟨u2,l2,r2⟩:=advance M 3 _ p3 u3 r3
+  have c3:=fourPaint M _ p3
+  have c5:=Palette55.step M hs u7 5 7 (by decide) (by decide) r7
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c3
+  have c7:=Palette55.step M hs b 7 10 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c5
+  have c9:=Palette55.step M hs b 9 10 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c7
+  have p2:=AffinePrices.payRank M hs b 10 _ (by omega) (by omega) c9
+  obtain ⟨w,wl,hw⟩:=advance M 2 _ p2 u2 r2
+  exact ⟨w,sync_of_one M hw,by omega⟩
+
+theorem tenWide (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 11≤Fintype.card Q)
+    (b : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤10) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+467≤77*b.length+76*Fintype.card Q := by
+  have p:=start M hs b 10 (by decide) (by omega) rank
+  obtain ⟨u,ul,ru⟩:=advance M 10 _ p b rank
+  obtain ⟨w,hw,wl⟩:=tenWideTwo M hs ge b u rank ru
+  exact ⟨w,hw,by omega⟩
+
+
+set_option maxHeartbeats 3600000 in
+set_option maxRecDepth 8192 in
+theorem twelveWideTwo (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 13≤Fintype.card Q)
+    (b u11 : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤12)
+    (r11 : (univ.image (fun q => M.evalFrom q u11)).card≤11) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+692≤65*b.length+46*u11.length+110*Fintype.card Q := by
+  have p11:=start M hs u11 11 (by decide) (by omega) r11
+  obtain ⟨u10,l10,r10⟩:=advance M 11 _ p11 u11 r11
+  have p10:=reuse M hs b 10 12 9 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p11
+  obtain ⟨u9,l9,r9⟩:=advance M 10 _ p10 u10 r10
+  have p9:=reuse M hs b 9 12 7 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p10
+  obtain ⟨u8,l8,r8⟩:=advance M 9 _ p9 u9 r9
+  have p8:=reuse M hs b 8 12 5 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p9
+  obtain ⟨u7,l7,r7⟩:=advance M 8 _ p8 u8 r8
+  have p7:=reuse M hs b 7 12 3 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p8
+  obtain ⟨u6,l6,r6⟩:=advance M 7 _ p7 u7 r7
+  have p6:=reuse M hs b 6 12 1 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p7
+  obtain ⟨u5,l5,r5⟩:=advance M 6 _ p6 u6 r6
+  have p5:=Seven56.twoWords M hs 5 (by decide) (by omega) u11 b
+    (by omega) (by omega) _ p6
+  obtain ⟨u4,l4,r4⟩:=advance M 5 _ p5 u5 r5
+  have p4:=Seven56.twoWords M hs 4 (by decide) (by omega) u9 u11
+    (by omega) (by omega) _ p5
+  obtain ⟨u3,l3,r3⟩:=advance M 4 _ p4 u4 r4
+  have p3:=Seven56.twoWords M hs 3 (by decide) (by omega) u7 u9
+    (by omega) (by omega) _ p4
+  obtain ⟨u2,l2,r2⟩:=advance M 3 _ p3 u3 r3
+  have c3:=fourPaint M _ p3
+  have c5:=globalStep M 4 _ _ (by decide) c3 p5
+  have c7:=Palette55.step M hs u11 7 11 (by decide) (by decide) r11
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c5
+  have c9:=Palette55.step M hs b 9 12 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c7
+  have c11:=Palette55.step M hs b 11 12 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c9
+  have p2:=AffinePrices.payRank M hs b 12 _ (by omega) (by omega) c11
+  obtain ⟨w,wl,hw⟩:=advance M 2 _ p2 u2 r2
+  exact ⟨w,sync_of_one M hw,by omega⟩
+
+theorem twelveWide (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 13≤Fintype.card Q)
+    (b : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤12) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+1198≤157*b.length+156*Fintype.card Q := by
+  have p:=start M hs b 12 (by decide) (by omega) rank
+  obtain ⟨u,ul,ru⟩:=advance M 12 _ p b rank
+  obtain ⟨w,hw,wl⟩:=twelveWideTwo M hs ge b u rank ru
+  exact ⟨w,hw,by omega⟩
+
+
+set_option maxHeartbeats 3600000 in
+set_option maxRecDepth 8192 in
+theorem fourteenWideTwo (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 15≤Fintype.card Q)
+    (b u13 : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤14)
+    (r13 : (univ.image (fun q => M.evalFrom q u13)).card≤13) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+1723≤136*b.length+83*u13.length+218*Fintype.card Q := by
+  have p13:=start M hs u13 13 (by decide) (by omega) r13
+  obtain ⟨u12,l12,r12⟩:=advance M 13 _ p13 u13 r13
+  have p12:=reuse M hs b 12 14 11 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p13
+  obtain ⟨u11,l11,r11⟩:=advance M 12 _ p12 u12 r12
+  have p11:=reuse M hs b 11 14 9 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p12
+  obtain ⟨u10,l10,r10⟩:=advance M 11 _ p11 u11 r11
+  have p10:=reuse M hs b 10 14 7 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p11
+  obtain ⟨u9,l9,r9⟩:=advance M 10 _ p10 u10 r10
+  have p9:=reuse M hs b 9 14 5 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p10
+  obtain ⟨u8,l8,r8⟩:=advance M 9 _ p9 u9 r9
+  have p8:=reuse M hs b 8 14 3 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p9
+  obtain ⟨u7,l7,r7⟩:=advance M 8 _ p8 u8 r8
+  have p7:=reuse M hs b 7 14 1 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p8
+  obtain ⟨u6,l6,r6⟩:=advance M 7 _ p7 u7 r7
+  have p6:=Seven56.twoWords M hs 6 (by decide) (by omega) u13 b
+    (by omega) (by omega) _ p7
+  obtain ⟨u5,l5,r5⟩:=advance M 6 _ p6 u6 r6
+  have p5:=Seven56.twoWords M hs 5 (by decide) (by omega) u11 u13
+    (by omega) (by omega) _ p6
+  obtain ⟨u4,l4,r4⟩:=advance M 5 _ p5 u5 r5
+  have p4:=Seven56.twoWords M hs 4 (by decide) (by omega) u9 u11
+    (by omega) (by omega) _ p5
+  obtain ⟨u3,l3,r3⟩:=advance M 4 _ p4 u4 r4
+  have p3:=reuse M hs u6 3 6 1 (by decide) (by omega)
+    (by decide) (by decide) (by decide) r6 _ p4
+  obtain ⟨u2,l2,r2⟩:=advance M 3 _ p3 u3 r3
+  have c3:=fourPaint M _ p3
+  have c5:=globalStep M 4 _ _ (by decide) c3 p5
+  have c7:=Palette55.step M hs u11 7 11 (by decide) (by decide) r11
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c5
+  have c9:=Palette55.step M hs b 9 14 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c7
+  have c11:=Palette55.step M hs b 11 14 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c9
+  have c13:=Palette55.step M hs b 13 14 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c11
+  have p2:=AffinePrices.payRank M hs b 14 _ (by omega) (by omega) c13
+  obtain ⟨w,wl,hw⟩:=advance M 2 _ p2 u2 r2
+  exact ⟨w,sync_of_one M hw,by omega⟩
+
+theorem fourteenWide (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 15≤Fintype.card Q)
+    (b : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤14) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+2802≤302*b.length+301*Fintype.card Q := by
+  have p:=start M hs b 14 (by decide) (by omega) rank
+  obtain ⟨u,ul,ru⟩:=advance M 14 _ p b rank
+  obtain ⟨w,hw,wl⟩:=fourteenWideTwo M hs ge b u rank ru
+  exact ⟨w,hw,by omega⟩
+
+
+end LongReturns.Prices56
+
+/- Uniform prices for words chosen independently, including transient states. -/
+namespace LongReturns.Prices56
+open Finset ChromaticFive LowWord.Reuse OddCycle
+open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+
+set_option maxHeartbeats 3600000 in
+set_option maxRecDepth 8192 in
+theorem twelveTwo (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 12≤Fintype.card Q)
+    (b u11 : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤12)
+    (r11 : (univ.image (fun q => M.evalFrom q u11)).card≤11) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+737≤60*b.length+51*u11.length+110*Fintype.card Q := by
+  have p11:=start M hs u11 11 (by decide) (by omega) r11
+  obtain ⟨u10,l10,r10⟩:=advance M 11 _ p11 u11 r11
+  have p10:=reuse M hs b 10 12 9 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p11
+  obtain ⟨u9,l9,r9⟩:=advance M 10 _ p10 u10 r10
+  have p9:=reuse M hs b 9 12 7 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p10
+  obtain ⟨u8,l8,r8⟩:=advance M 9 _ p9 u9 r9
+  have p8:=reuse M hs b 8 12 5 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p9
+  obtain ⟨u7,l7,r7⟩:=advance M 8 _ p8 u8 r8
+  have p7:=reuse M hs b 7 12 3 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p8
+  obtain ⟨u6,l6,r6⟩:=advance M 7 _ p7 u7 r7
+  have p6:=reuse M hs b 6 12 1 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p7
+  obtain ⟨u5,l5,r5⟩:=advance M 6 _ p6 u6 r6
+  have p5:=reuse M hs u10 5 10 1 (by decide) (by omega)
+    (by decide) (by decide) (by decide) r10 _ p6
+  obtain ⟨u4,l4,r4⟩:=advance M 5 _ p5 u5 r5
+  have p4:=Seven56.twoWords M hs 4 (by decide) (by omega) u9 u11
+    (by omega) (by omega) _ p5
+  obtain ⟨u3,l3,r3⟩:=advance M 4 _ p4 u4 r4
+  have p3:=Seven56.twoWords M hs 3 (by decide) (by omega) u7 u9
+    (by omega) (by omega) _ p4
+  obtain ⟨u2,l2,r2⟩:=advance M 3 _ p3 u3 r3
+  have c3:=fourPaint M _ p3
+  have c5:=globalStep M 4 _ _ (by decide) c3 p5
+  have c7:=Palette55.step M hs u11 7 11 (by decide) (by decide) r11
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c5
+  have c9:=Palette55.step M hs b 9 12 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c7
+  have c11:=Palette55.step M hs b 11 12 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c9
+  have p2:=AffinePrices.payRank M hs b 12 _ (by omega) (by omega) c11
+  obtain ⟨w,wl,hw⟩:=advance M 2 _ p2 u2 r2
+  exact ⟨w,sync_of_one M hw,by omega⟩
+
+theorem twelve (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 12≤Fintype.card Q)
+    (b : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤12) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+1298≤162*b.length+161*Fintype.card Q := by
+  have p:=start M hs b 12 (by decide) ge rank
+  obtain ⟨u,ul,ru⟩:=advance M 12 _ p b rank
+  obtain ⟨w,hw,wl⟩:=twelveTwo M hs ge b u rank ru
+  exact ⟨w,hw,by omega⟩
+
+
+set_option maxHeartbeats 3600000 in
+set_option maxRecDepth 8192 in
+theorem thirteenTwo (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 13≤Fintype.card Q)
+    (b u12 : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤13)
+    (r12 : (univ.image (fun q => M.evalFrom q u12)).card≤12) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+1105≤91*b.length+64*u12.length+154*Fintype.card Q := by
+  have p12:=start M hs u12 12 (by decide) (by omega) r12
+  obtain ⟨u11,l11,r11⟩:=advance M 12 _ p12 u12 r12
+  have p11:=reuse M hs b 11 13 10 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p12
+  obtain ⟨u10,l10,r10⟩:=advance M 11 _ p11 u11 r11
+  have p10:=reuse M hs b 10 13 8 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p11
+  obtain ⟨u9,l9,r9⟩:=advance M 10 _ p10 u10 r10
+  have p9:=reuse M hs b 9 13 6 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p10
+  obtain ⟨u8,l8,r8⟩:=advance M 9 _ p9 u9 r9
+  have p8:=reuse M hs b 8 13 4 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p9
+  obtain ⟨u7,l7,r7⟩:=advance M 8 _ p8 u8 r8
+  have p7:=reuse M hs b 7 13 2 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p8
+  obtain ⟨u6,l6,r6⟩:=advance M 7 _ p7 u7 r7
+  have p6:=reuse M hs u12 6 12 1 (by decide) (by omega)
+    (by decide) (by decide) (by decide) r12 _ p7
+  obtain ⟨u5,l5,r5⟩:=advance M 6 _ p6 u6 r6
+  have p5:=Seven56.twoWords M hs 5 (by decide) (by omega) u11 b
+    (by omega) (by omega) _ p6
+  obtain ⟨u4,l4,r4⟩:=advance M 5 _ p5 u5 r5
+  have p4:=Seven56.twoWords M hs 4 (by decide) (by omega) u9 u11
+    (by omega) (by omega) _ p5
+  obtain ⟨u3,l3,r3⟩:=advance M 4 _ p4 u4 r4
+  have p3:=reuse M hs u6 3 6 1 (by decide) (by omega)
+    (by decide) (by decide) (by decide) r6 _ p4
+  obtain ⟨u2,l2,r2⟩:=advance M 3 _ p3 u3 r3
+  have c3:=fourPaint M _ p3
+  have c5:=globalStep M 4 _ _ (by decide) c3 p5
+  have c7:=Palette55.step M hs u11 7 11 (by decide) (by decide) r11
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c5
+  have c9:=Palette55.step M hs b 9 13 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c7
+  have c11:=Palette55.step M hs b 11 13 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c9
+  have p2:=AffinePrices.payRank M hs u12 12 _ (by omega) (by omega) c11
+  obtain ⟨w,wl,hw⟩:=advance M 2 _ p2 u2 r2
+  exact ⟨w,sync_of_one M hw,by omega⟩
+
+theorem thirteen (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 13≤Fintype.card Q)
+    (b : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤13) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+1873≤219*b.length+218*Fintype.card Q := by
+  have p:=start M hs b 13 (by decide) ge rank
+  obtain ⟨u,ul,ru⟩:=advance M 13 _ p b rank
+  obtain ⟨w,hw,wl⟩:=thirteenTwo M hs ge b u rank ru
+  exact ⟨w,hw,by omega⟩
+
+
+set_option maxHeartbeats 3600000 in
+set_option maxRecDepth 8192 in
+theorem fourteenTwo (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 14≤Fintype.card Q)
+    (b u13 : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤14)
+    (r13 : (univ.image (fun q => M.evalFrom q u13)).card≤13) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+1789≤130*b.length+89*u13.length+218*Fintype.card Q := by
+  have p13:=start M hs u13 13 (by decide) (by omega) r13
+  obtain ⟨u12,l12,r12⟩:=advance M 13 _ p13 u13 r13
+  have p12:=reuse M hs b 12 14 11 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p13
+  obtain ⟨u11,l11,r11⟩:=advance M 12 _ p12 u12 r12
+  have p11:=reuse M hs b 11 14 9 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p12
+  obtain ⟨u10,l10,r10⟩:=advance M 11 _ p11 u11 r11
+  have p10:=reuse M hs b 10 14 7 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p11
+  obtain ⟨u9,l9,r9⟩:=advance M 10 _ p10 u10 r10
+  have p9:=reuse M hs b 9 14 5 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p10
+  obtain ⟨u8,l8,r8⟩:=advance M 9 _ p9 u9 r9
+  have p8:=reuse M hs b 8 14 3 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p9
+  obtain ⟨u7,l7,r7⟩:=advance M 8 _ p8 u8 r8
+  have p7:=reuse M hs b 7 14 1 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p8
+  obtain ⟨u6,l6,r6⟩:=advance M 7 _ p7 u7 r7
+  have p6:=reuse M hs u12 6 12 1 (by decide) (by omega)
+    (by decide) (by decide) (by decide) r12 _ p7
+  obtain ⟨u5,l5,r5⟩:=advance M 6 _ p6 u6 r6
+  have p5:=Seven56.twoWords M hs 5 (by decide) (by omega) u11 u13
+    (by omega) (by omega) _ p6
+  obtain ⟨u4,l4,r4⟩:=advance M 5 _ p5 u5 r5
+  have p4:=Seven56.twoWords M hs 4 (by decide) (by omega) u9 u11
+    (by omega) (by omega) _ p5
+  obtain ⟨u3,l3,r3⟩:=advance M 4 _ p4 u4 r4
+  have p3:=reuse M hs u6 3 6 1 (by decide) (by omega)
+    (by decide) (by decide) (by decide) r6 _ p4
+  obtain ⟨u2,l2,r2⟩:=advance M 3 _ p3 u3 r3
+  have c3:=fourPaint M _ p3
+  have c5:=globalStep M 4 _ _ (by decide) c3 p5
+  have c7:=Palette55.step M hs u11 7 11 (by decide) (by decide) r11
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c5
+  have c9:=Palette55.step M hs b 9 14 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c7
+  have c11:=Palette55.step M hs b 11 14 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c9
+  have c13:=Palette55.step M hs b 13 14 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c11
+  have p2:=AffinePrices.payRank M hs b 14 _ (by omega) (by omega) c13
+  obtain ⟨w,wl,hw⟩:=advance M 2 _ p2 u2 r2
+  exact ⟨w,sync_of_one M hw,by omega⟩
+
+theorem fourteen (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 14≤Fintype.card Q)
+    (b : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤14) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+2946≤308*b.length+307*Fintype.card Q := by
+  have p:=start M hs b 14 (by decide) ge rank
+  obtain ⟨u,ul,ru⟩:=advance M 14 _ p b rank
+  obtain ⟨w,hw,wl⟩:=fourteenTwo M hs ge b u rank ru
+  exact ⟨w,hw,by omega⟩
+
+
+end LongReturns.Prices56
+
+/- Uniform prices for words chosen independently, including transient states. -/
+namespace LongReturns.Prices56
+open Finset ChromaticFive LowWord.Reuse OddCycle
+open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+
+set_option maxHeartbeats 3600000 in
+set_option maxRecDepth 8192 in
+theorem tenLongTwo (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 11≤Fintype.card Q)
+    (b u9 : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤10)
+    (r9 : (univ.image (fun q => M.evalFrom q u9)).card≤9) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+257≤34*b.length+21*u9.length+54*Fintype.card Q := by
+  have p9:=start M hs u9 9 (by decide) (by omega) r9
+  obtain ⟨u8,l8,r8⟩:=advance M 9 _ p9 u9 r9
+  have p8:=reuse M hs b 8 10 7 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p9
+  obtain ⟨u7,l7,r7⟩:=advance M 8 _ p8 u8 r8
+  have p7:=reuse M hs b 7 10 5 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p8
+  obtain ⟨u6,l6,r6⟩:=advance M 7 _ p7 u7 r7
+  have p6:=reuse M hs b 6 10 3 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p7
+  obtain ⟨u5,l5,r5⟩:=advance M 6 _ p6 u6 r6
+  have p5:=reuse M hs b 5 10 1 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p6
+  obtain ⟨u4,l4,r4⟩:=advance M 5 _ p5 u5 r5
+  have p4:=Seven56.twoWords M hs 4 (by decide) (by omega) u9 b
+    (by omega) (by omega) _ p5
+  obtain ⟨u3,l3,r3⟩:=advance M 4 _ p4 u4 r4
+  have p3:=Seven56.twoWords M hs 3 (by decide) (by omega) u7 u9
+    (by omega) (by omega) _ p4
+  obtain ⟨u2,l2,r2⟩:=advance M 3 _ p3 u3 r3
+  have c3:=fourPaint M _ p3
+  have c5:=globalStep M 4 _ _ (by decide) c3 p5
+  have c7:=Palette55.step M hs b 7 10 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c5
+  have c9:=Palette55.step M hs b 9 10 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c7
+  have p2:=AffinePrices.payRank M hs b 10 _ (by omega) (by omega) c9
+  obtain ⟨w,wl,hw⟩:=advance M 2 _ p2 u2 r2
+  exact ⟨w,sync_of_one M hw,by omega⟩
+
+theorem tenLong (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 11≤Fintype.card Q)
+    (b : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤10) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+446≤76*b.length+75*Fintype.card Q := by
+  have p:=start M hs b 10 (by decide) (by omega) rank
+  obtain ⟨u,ul,ru⟩:=advance M 10 _ p b rank
+  obtain ⟨w,hw,wl⟩:=tenLongTwo M hs ge b u rank ru
+  exact ⟨w,hw,by omega⟩
+
+
+set_option maxHeartbeats 3600000 in
+set_option maxRecDepth 8192 in
+theorem twelveLongTwo (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 13≤Fintype.card Q)
+    (b u11 : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤12)
+    (r11 : (univ.image (fun q => M.evalFrom q u11)).card≤11) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+700≤71*b.length+42*u11.length+112*Fintype.card Q := by
+  have p11:=start M hs u11 11 (by decide) (by omega) r11
+  obtain ⟨u10,l10,r10⟩:=advance M 11 _ p11 u11 r11
+  have p10:=reuse M hs b 10 12 9 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p11
+  obtain ⟨u9,l9,r9⟩:=advance M 10 _ p10 u10 r10
+  have p9:=reuse M hs b 9 12 7 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p10
+  obtain ⟨u8,l8,r8⟩:=advance M 9 _ p9 u9 r9
+  have p8:=reuse M hs b 8 12 5 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p9
+  obtain ⟨u7,l7,r7⟩:=advance M 8 _ p8 u8 r8
+  have p7:=reuse M hs b 7 12 3 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p8
+  obtain ⟨u6,l6,r6⟩:=advance M 7 _ p7 u7 r7
+  have p6:=reuse M hs b 6 12 1 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p7
+  obtain ⟨u5,l5,r5⟩:=advance M 6 _ p6 u6 r6
+  have p5:=Seven56.twoWords M hs 5 (by decide) (by omega) u11 b
+    (by omega) (by omega) _ p6
+  obtain ⟨u4,l4,r4⟩:=advance M 5 _ p5 u5 r5
+  have p4:=Seven56.twoWords M hs 4 (by decide) (by omega) u9 u11
+    (by omega) (by omega) _ p5
+  obtain ⟨u3,l3,r3⟩:=advance M 4 _ p4 u4 r4
+  have p3:=reuse M hs u6 3 6 1 (by decide) (by omega)
+    (by decide) (by decide) (by decide) r6 _ p4
+  obtain ⟨u2,l2,r2⟩:=advance M 3 _ p3 u3 r3
+  have c3:=fourPaint M _ p3
+  have c5:=globalStep M 4 _ _ (by decide) c3 p5
+  have c7:=Palette55.step M hs u11 7 11 (by decide) (by decide) r11
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c5
+  have c9:=Palette55.step M hs b 9 12 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c7
+  have c11:=Palette55.step M hs b 11 12 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c9
+  have p2:=AffinePrices.payRank M hs b 12 _ (by omega) (by omega) c11
+  obtain ⟨w,wl,hw⟩:=advance M 2 _ p2 u2 r2
+  exact ⟨w,sync_of_one M hw,by omega⟩
+
+theorem twelveLong (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 13≤Fintype.card Q)
+    (b : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤12) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+1162≤155*b.length+154*Fintype.card Q := by
+  have p:=start M hs b 12 (by decide) (by omega) rank
+  obtain ⟨u,ul,ru⟩:=advance M 12 _ p b rank
+  obtain ⟨w,hw,wl⟩:=twelveLongTwo M hs ge b u rank ru
+  exact ⟨w,hw,by omega⟩
+
+
+set_option maxHeartbeats 3600000 in
+set_option maxRecDepth 8192 in
+theorem fourteenLongTwo (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 15≤Fintype.card Q)
+    (b u13 : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤14)
+    (r13 : (univ.image (fun q => M.evalFrom q u13)).card≤13) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+1747≤145*b.length+77*u13.length+221*Fintype.card Q := by
+  have p13:=start M hs u13 13 (by decide) (by omega) r13
+  obtain ⟨u12,l12,r12⟩:=advance M 13 _ p13 u13 r13
+  have p12:=reuse M hs b 12 14 11 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p13
+  obtain ⟨u11,l11,r11⟩:=advance M 12 _ p12 u12 r12
+  have p11:=reuse M hs b 11 14 9 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p12
+  obtain ⟨u10,l10,r10⟩:=advance M 11 _ p11 u11 r11
+  have p10:=reuse M hs b 10 14 7 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p11
+  obtain ⟨u9,l9,r9⟩:=advance M 10 _ p10 u10 r10
+  have p9:=reuse M hs b 9 14 5 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p10
+  obtain ⟨u8,l8,r8⟩:=advance M 9 _ p9 u9 r9
+  have p8:=reuse M hs b 8 14 3 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p9
+  obtain ⟨u7,l7,r7⟩:=advance M 8 _ p8 u8 r8
+  have p7:=reuse M hs b 7 14 1 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p8
+  obtain ⟨u6,l6,r6⟩:=advance M 7 _ p7 u7 r7
+  have p6:=Seven56.twoWords M hs 6 (by decide) (by omega) u13 b
+    (by omega) (by omega) _ p7
+  obtain ⟨u5,l5,r5⟩:=advance M 6 _ p6 u6 r6
+  have p5:=Seven56.twoWords M hs 5 (by decide) (by omega) u11 u13
+    (by omega) (by omega) _ p6
+  obtain ⟨u4,l4,r4⟩:=advance M 5 _ p5 u5 r5
+  have p4:=reuse M hs u8 4 8 1 (by decide) (by omega)
+    (by decide) (by decide) (by decide) r8 _ p5
+  obtain ⟨u3,l3,r3⟩:=advance M 4 _ p4 u4 r4
+  have p3:=reuse M hs u6 3 6 1 (by decide) (by omega)
+    (by decide) (by decide) (by decide) r6 _ p4
+  obtain ⟨u2,l2,r2⟩:=advance M 3 _ p3 u3 r3
+  have c3:=fourPaint M _ p3
+  have c5:=globalStep M 4 _ _ (by decide) c3 p5
+  have c7:=Palette55.step M hs u11 7 11 (by decide) (by decide) r11
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c5
+  have c9:=Palette55.step M hs b 9 14 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c7
+  have c11:=Palette55.step M hs b 11 14 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c9
+  have c13:=Palette55.step M hs b 13 14 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c11
+  have p2:=AffinePrices.payRank M hs b 14 _ (by omega) (by omega) c13
+  obtain ⟨w,wl,hw⟩:=advance M 2 _ p2 u2 r2
+  exact ⟨w,sync_of_one M hw,by omega⟩
+
+theorem fourteenLong (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 15≤Fintype.card Q)
+    (b : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤14) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+2748≤299*b.length+298*Fintype.card Q := by
+  have p:=start M hs b 14 (by decide) (by omega) rank
+  obtain ⟨u,ul,ru⟩:=advance M 14 _ p b rank
+  obtain ⟨w,hw,wl⟩:=fourteenLongTwo M hs ge b u rank ru
+  exact ⟨w,hw,by omega⟩
+
+
+end LongReturns.Prices56
+
+/- Several routes can be tried with the same two words. The two rank
+hypotheses are separate and the price can be fixed in advance. -/
+namespace LongReturns.Frontier56
+open Finset
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+
+def single (m t n L : ℕ) : Prop :=
+  (7≤n ∧ m≤7 ∧ 26*t+25*n≤L+108) ∨
+  (8≤n ∧ m≤8 ∧ 38*t+37*n≤L+185) ∨
+  (9≤n ∧ m≤9 ∧ 54*t+53*n≤L+296) ∨
+  (10≤n ∧ m≤10 ∧ 80*t+79*n≤L+515) ∨
+  (11≤n ∧ m≤11 ∧ 111*t+110*n≤L+773) ∨
+  (12≤n ∧ m≤12 ∧ 162*t+161*n≤L+1298) ∨
+  (13≤n ∧ m≤13 ∧ 219*t+218*n≤L+1873) ∨
+  (14≤n ∧ m≤14 ∧ 308*t+307*n≤L+2946) ∨
+  (9≤n ∧ m≤8 ∧ 36*t+35*n≤L+161) ∨
+  (11≤n ∧ m≤10 ∧ 77*t+76*n≤L+467) ∨
+  (13≤n ∧ m≤12 ∧ 157*t+156*n≤L+1198) ∨
+  (15≤n ∧ m≤14 ∧ 302*t+301*n≤L+2802) ∨
+  (11≤n ∧ m≤10 ∧ 76*t+75*n≤L+446) ∨
+  (13≤n ∧ m≤12 ∧ 155*t+154*n≤L+1162) ∨
+  (15≤n ∧ m≤14 ∧ 299*t+298*n≤L+2748)
+
+def adjacent (m k t s n L : ℕ) : Prop :=
+  (7≤n ∧ m≤7 ∧ k≤6 ∧ 8*t+9*s+16*n≤L+54) ∨
+  (8≤n ∧ m≤8 ∧ k≤7 ∧ 14*t+12*s+25*n≤L+101) ∨
+  (9≤n ∧ m≤9 ∧ k≤8 ∧ 18*t+18*s+35*n≤L+152) ∨
+  (10≤n ∧ m≤10 ∧ k≤9 ∧ 28*t+26*s+53*n≤L+281) ∨
+  (11≤n ∧ m≤11 ∧ k≤10 ∧ 41*t+35*s+75*n≤L+423) ∨
+  (12≤n ∧ m≤12 ∧ k≤11 ∧ 60*t+51*s+110*n≤L+737) ∨
+  (13≤n ∧ m≤13 ∧ k≤12 ∧ 91*t+64*s+154*n≤L+1105) ∨
+  (14≤n ∧ m≤14 ∧ k≤13 ∧ 130*t+89*s+218*n≤L+1789) ∨
+  (9≤n ∧ m≤8 ∧ k≤7 ∧ 16*t+10*s+25*n≤L+91) ∨
+  (11≤n ∧ m≤10 ∧ k≤9 ∧ 31*t+23*s+53*n≤L+260) ∨
+  (13≤n ∧ m≤12 ∧ k≤11 ∧ 65*t+46*s+110*n≤L+692) ∨
+  (15≤n ∧ m≤14 ∧ k≤13 ∧ 136*t+83*s+218*n≤L+1723) ∨
+  (11≤n ∧ m≤10 ∧ k≤9 ∧ 34*t+21*s+54*n≤L+257) ∨
+  (13≤n ∧ m≤12 ∧ k≤11 ∧ 71*t+42*s+112*n≤L+700) ∨
+  (15≤n ∧ m≤14 ∧ k≤13 ∧ 145*t+77*s+221*n≤L+1747)
+
+set_option maxRecDepth 4096 in
+set_option maxHeartbeats 2200000 in
+theorem payOne (M : DFA α Q) (hs : M.IsSynchronizing) (b : List α) (L : ℕ)
+    (h : single (univ.image (fun q => M.evalFrom q b)).card b.length (Fintype.card Q) L) :
+    ∃ w : List α, M.IsSynchronizingWord w ∧ w.length ≤ L := by
+  rcases h with ⟨ge,r,p⟩ | ⟨ge,r,p⟩ | ⟨ge,r,p⟩ | ⟨ge,r,p⟩ | ⟨ge,r,p⟩ | ⟨ge,r,p⟩ | ⟨ge,r,p⟩ | ⟨ge,r,p⟩ | ⟨ge,r,p⟩ | ⟨ge,r,p⟩ | ⟨ge,r,p⟩ | ⟨ge,r,p⟩ | ⟨ge,r,p⟩ | ⟨ge,r,p⟩ | ⟨ge,r,p⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.seven M hs ge b r
+    exact ⟨w,hw,by omega⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.eight M hs ge b r
+    exact ⟨w,hw,by omega⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.nine M hs ge b r
+    exact ⟨w,hw,by omega⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.ten M hs ge b r
+    exact ⟨w,hw,by omega⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.eleven M hs ge b r
+    exact ⟨w,hw,by omega⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.twelve M hs ge b r
+    exact ⟨w,hw,by omega⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.thirteen M hs ge b r
+    exact ⟨w,hw,by omega⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.fourteen M hs ge b r
+    exact ⟨w,hw,by omega⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.eightWide M hs ge b r
+    exact ⟨w,hw,by omega⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.tenWide M hs ge b r
+    exact ⟨w,hw,by omega⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.twelveWide M hs ge b r
+    exact ⟨w,hw,by omega⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.fourteenWide M hs ge b r
+    exact ⟨w,hw,by omega⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.tenLong M hs ge b r
+    exact ⟨w,hw,by omega⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.twelveLong M hs ge b r
+    exact ⟨w,hw,by omega⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.fourteenLong M hs ge b r
+    exact ⟨w,hw,by omega⟩
+
+set_option maxRecDepth 4096 in
+set_option maxHeartbeats 2200000 in
+theorem payTwo (M : DFA α Q) (hs : M.IsSynchronizing) (b u : List α) (L : ℕ)
+    (h : adjacent (univ.image (fun q => M.evalFrom q b)).card
+      (univ.image (fun q => M.evalFrom q u)).card b.length u.length (Fintype.card Q) L) :
+    ∃ w : List α, M.IsSynchronizingWord w ∧ w.length ≤ L := by
+  rcases h with ⟨ge,r,k,p⟩ | ⟨ge,r,k,p⟩ | ⟨ge,r,k,p⟩ | ⟨ge,r,k,p⟩ | ⟨ge,r,k,p⟩ | ⟨ge,r,k,p⟩ | ⟨ge,r,k,p⟩ | ⟨ge,r,k,p⟩ | ⟨ge,r,k,p⟩ | ⟨ge,r,k,p⟩ | ⟨ge,r,k,p⟩ | ⟨ge,r,k,p⟩ | ⟨ge,r,k,p⟩ | ⟨ge,r,k,p⟩ | ⟨ge,r,k,p⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.sevenTwo M hs ge b u r k
+    exact ⟨w,hw,by omega⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.eightTwo M hs ge b u r k
+    exact ⟨w,hw,by omega⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.nineTwo M hs ge b u r k
+    exact ⟨w,hw,by omega⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.tenTwo M hs ge b u r k
+    exact ⟨w,hw,by omega⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.elevenTwo M hs ge b u r k
+    exact ⟨w,hw,by omega⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.twelveTwo M hs ge b u r k
+    exact ⟨w,hw,by omega⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.thirteenTwo M hs ge b u r k
+    exact ⟨w,hw,by omega⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.fourteenTwo M hs ge b u r k
+    exact ⟨w,hw,by omega⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.eightWideTwo M hs ge b u r k
+    exact ⟨w,hw,by omega⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.tenWideTwo M hs ge b u r k
+    exact ⟨w,hw,by omega⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.twelveWideTwo M hs ge b u r k
+    exact ⟨w,hw,by omega⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.fourteenWideTwo M hs ge b u r k
+    exact ⟨w,hw,by omega⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.tenLongTwo M hs ge b u r k
+    exact ⟨w,hw,by omega⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.twelveLongTwo M hs ge b u r k
+    exact ⟨w,hw,by omega⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.fourteenLongTwo M hs ge b u r k
+    exact ⟨w,hw,by omega⟩
+
+theorem twelveFrom150 (M : DFA α Q) (hs : M.IsSynchronizing) (a : α)
+    (rank : (univ.image (fun q => M.step q a)).card≤12) (ge : 150≤Fintype.card Q) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧ w.length≤(Fintype.card Q-1)^2 := by
+  obtain ⟨w,hw,wl⟩:=Prices56.twelveLong M hs (by omega) [a] rank
+  simp only [List.length_singleton] at wl
+  have line:=Window54.line 150 (Fintype.card Q) (by decide) ge
+  rw [Window54.cap,if_neg (not_lt.mpr ge)] at line
+  exact ⟨w,hw,by omega⟩
+
+theorem thirteenFrom213 (M : DFA α Q) (hs : M.IsSynchronizing) (a : α)
+    (rank : (univ.image (fun q => M.step q a)).card≤13) (ge : 213≤Fintype.card Q) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧ w.length≤(Fintype.card Q-1)^2 := by
+  obtain ⟨w,hw,wl⟩:=Prices56.thirteen M hs (by omega) [a] rank
+  simp only [List.length_singleton] at wl
+  have line:=Window54.line 213 (Fintype.card Q) (by decide) ge
+  rw [Window54.cap,if_neg (not_lt.mpr ge)] at line
+  exact ⟨w,hw,by omega⟩
+
+theorem fourteenFrom292 (M : DFA α Q) (hs : M.IsSynchronizing) (a : α)
+    (rank : (univ.image (fun q => M.step q a)).card≤14) (ge : 292≤Fintype.card Q) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧ w.length≤(Fintype.card Q-1)^2 := by
+  obtain ⟨w,hw,wl⟩:=Prices56.fourteenLong M hs (by omega) [a] rank
+  simp only [List.length_singleton] at wl
+  have line:=Window54.line 292 (Fintype.card Q) (by decide) ge
+  rw [Window54.cap,if_neg (not_lt.mpr ge)] at line
+  exact ⟨w,hw,by omega⟩
+
+end LongReturns.Frontier56
+
+/- Uniform prices for words chosen independently, including transient states. -/
+namespace LongReturns.Prices56
+open Finset ChromaticFive LowWord.Reuse OddCycle
+open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+
+set_option maxHeartbeats 3600000 in
+set_option maxRecDepth 8192 in
+theorem twelveExtraTwo (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 13≤Fintype.card Q)
+    (b u11 : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤12)
+    (r11 : (univ.image (fun q => M.evalFrom q u11)).card≤11) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+654≤66*b.length+41*u11.length+106*Fintype.card Q := by
+  have p11:=start M hs u11 11 (by decide) (by omega) r11
+  obtain ⟨u10,l10,r10⟩:=advance M 11 _ p11 u11 r11
+  have p10:=reuse M hs b 10 12 9 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p11
+  obtain ⟨u9,l9,r9⟩:=advance M 10 _ p10 u10 r10
+  have p9:=reuse M hs b 9 12 7 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p10
+  obtain ⟨u8,l8,r8⟩:=advance M 9 _ p9 u9 r9
+  have p8:=reuse M hs b 8 12 5 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p9
+  obtain ⟨u7,l7,r7⟩:=advance M 8 _ p8 u8 r8
+  have p7:=reuse M hs b 7 12 3 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p8
+  obtain ⟨u6,l6,r6⟩:=advance M 7 _ p7 u7 r7
+  have p6:=reuse M hs b 6 12 1 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p7
+  obtain ⟨u5,l5,r5⟩:=advance M 6 _ p6 u6 r6
+  have p5:=Seven56.twoWords M hs 5 (by decide) (by omega) u11 b
+    (by omega) (by omega) _ p6
+  obtain ⟨u4,l4,r4⟩:=advance M 5 _ p5 u5 r5
+  have p4:=Seven56.threeExtra M hs 4 (by decide) (by omega) u9 b
+    (by omega) (by omega) _ p5
+  obtain ⟨u3,l3,r3⟩:=advance M 4 _ p4 u4 r4
+  have p3:=Seven56.threeExtra M hs 3 (by decide) (by omega) u7 u10
+    (by omega) (by omega) _ p4
+  obtain ⟨u2,l2,r2⟩:=advance M 3 _ p3 u3 r3
+  have c3:=fourPaint M _ p3
+  have c5:=globalStep M 4 _ _ (by decide) c3 p5
+  have c7:=Palette55.step M hs u11 7 11 (by decide) (by decide) r11
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c5
+  have c9:=Palette55.step M hs b 9 12 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c7
+  have c11:=Palette55.step M hs b 11 12 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c9
+  have p2:=AffinePrices.payRank M hs b 12 _ (by omega) (by omega) c11
+  obtain ⟨w,wl,hw⟩:=advance M 2 _ p2 u2 r2
+  exact ⟨w,sync_of_one M hw,by omega⟩
+
+theorem twelveExtra (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 13≤Fintype.card Q)
+    (b : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤12) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+1105≤148*b.length+147*Fintype.card Q := by
+  have p:=start M hs b 12 (by decide) (by omega) rank
+  obtain ⟨u,ul,ru⟩:=advance M 12 _ p b rank
+  obtain ⟨w,hw,wl⟩:=twelveExtraTwo M hs ge b u rank ru
+  exact ⟨w,hw,by omega⟩
+
+
+set_option maxHeartbeats 3600000 in
+set_option maxRecDepth 8192 in
+theorem thirteenExtraTwo (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 13≤Fintype.card Q)
+    (b u12 : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤13)
+    (r12 : (univ.image (fun q => M.evalFrom q u12)).card≤12) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+1056≤83*b.length+65*u12.length+147*Fintype.card Q := by
+  have p12:=start M hs u12 12 (by decide) (by omega) r12
+  obtain ⟨u11,l11,r11⟩:=advance M 12 _ p12 u12 r12
+  have p11:=reuse M hs b 11 13 10 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p12
+  obtain ⟨u10,l10,r10⟩:=advance M 11 _ p11 u11 r11
+  have p10:=reuse M hs b 10 13 8 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p11
+  obtain ⟨u9,l9,r9⟩:=advance M 10 _ p10 u10 r10
+  have p9:=reuse M hs b 9 13 6 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p10
+  obtain ⟨u8,l8,r8⟩:=advance M 9 _ p9 u9 r9
+  have p8:=reuse M hs b 8 13 4 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p9
+  obtain ⟨u7,l7,r7⟩:=advance M 8 _ p8 u8 r8
+  have p7:=reuse M hs b 7 13 2 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p8
+  obtain ⟨u6,l6,r6⟩:=advance M 7 _ p7 u7 r7
+  have p6:=reuse M hs u12 6 12 1 (by decide) (by omega)
+    (by decide) (by decide) (by decide) r12 _ p7
+  obtain ⟨u5,l5,r5⟩:=advance M 6 _ p6 u6 r6
+  have p5:=Seven56.twoWords M hs 5 (by decide) (by omega) u11 b
+    (by omega) (by omega) _ p6
+  obtain ⟨u4,l4,r4⟩:=advance M 5 _ p5 u5 r5
+  have p4:=Seven56.threeExtra M hs 4 (by decide) (by omega) u9 u12
+    (by omega) (by omega) _ p5
+  obtain ⟨u3,l3,r3⟩:=advance M 4 _ p4 u4 r4
+  have p3:=Seven56.threeExtra M hs 3 (by decide) (by omega) u7 u10
+    (by omega) (by omega) _ p4
+  obtain ⟨u2,l2,r2⟩:=advance M 3 _ p3 u3 r3
+  have c3:=fourPaint M _ p3
+  have c5:=globalStep M 4 _ _ (by decide) c3 p5
+  have c7:=Palette55.step M hs u11 7 11 (by decide) (by decide) r11
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c5
+  have c9:=Palette55.step M hs b 9 13 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c7
+  have c11:=Palette55.step M hs b 11 13 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c9
+  have p2:=AffinePrices.payRank M hs u12 12 _ (by omega) (by omega) c11
+  obtain ⟨w,wl,hw⟩:=advance M 2 _ p2 u2 r2
+  exact ⟨w,sync_of_one M hw,by omega⟩
+
+theorem thirteenExtra (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 13≤Fintype.card Q)
+    (b : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤13) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+1836≤213*b.length+212*Fintype.card Q := by
+  have p:=start M hs b 13 (by decide) (by omega) rank
+  obtain ⟨u,ul,ru⟩:=advance M 13 _ p b rank
+  obtain ⟨w,hw,wl⟩:=thirteenExtraTwo M hs ge b u rank ru
+  exact ⟨w,hw,by omega⟩
+
+
+set_option maxHeartbeats 3600000 in
+set_option maxRecDepth 8192 in
+theorem fourteenExtraTwo (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 15≤Fintype.card Q)
+    (b u13 : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤14)
+    (r13 : (univ.image (fun q => M.evalFrom q u13)).card≤13) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+1654≤138*b.length+75*u13.length+212*Fintype.card Q := by
+  have p13:=start M hs u13 13 (by decide) (by omega) r13
+  obtain ⟨u12,l12,r12⟩:=advance M 13 _ p13 u13 r13
+  have p12:=reuse M hs b 12 14 11 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p13
+  obtain ⟨u11,l11,r11⟩:=advance M 12 _ p12 u12 r12
+  have p11:=reuse M hs b 11 14 9 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p12
+  obtain ⟨u10,l10,r10⟩:=advance M 11 _ p11 u11 r11
+  have p10:=reuse M hs b 10 14 7 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p11
+  obtain ⟨u9,l9,r9⟩:=advance M 10 _ p10 u10 r10
+  have p9:=reuse M hs b 9 14 5 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p10
+  obtain ⟨u8,l8,r8⟩:=advance M 9 _ p9 u9 r9
+  have p8:=reuse M hs b 8 14 3 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p9
+  obtain ⟨u7,l7,r7⟩:=advance M 8 _ p8 u8 r8
+  have p7:=reuse M hs b 7 14 1 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p8
+  obtain ⟨u6,l6,r6⟩:=advance M 7 _ p7 u7 r7
+  have p6:=Seven56.twoWords M hs 6 (by decide) (by omega) u13 b
+    (by omega) (by omega) _ p7
+  obtain ⟨u5,l5,r5⟩:=advance M 6 _ p6 u6 r6
+  have p5:=Seven56.threeExtra M hs 5 (by decide) (by omega) u11 b
+    (by omega) (by omega) _ p6
+  obtain ⟨u4,l4,r4⟩:=advance M 5 _ p5 u5 r5
+  have p4:=Seven56.threeExtra M hs 4 (by decide) (by omega) u9 u12
+    (by omega) (by omega) _ p5
+  obtain ⟨u3,l3,r3⟩:=advance M 4 _ p4 u4 r4
+  have p3:=reuse M hs u6 3 6 1 (by decide) (by omega)
+    (by decide) (by decide) (by decide) r6 _ p4
+  obtain ⟨u2,l2,r2⟩:=advance M 3 _ p3 u3 r3
+  have c3:=fourPaint M _ p3
+  have c5:=globalStep M 4 _ _ (by decide) c3 p5
+  have c7:=Palette55.step M hs u11 7 11 (by decide) (by decide) r11
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c5
+  have c9:=Palette55.step M hs b 9 14 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c7
+  have c11:=Palette55.step M hs b 11 14 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c9
+  have c13:=Palette55.step M hs b 13 14 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c11
+  have p2:=AffinePrices.payRank M hs b 14 _ (by omega) (by omega) c13
+  obtain ⟨w,wl,hw⟩:=advance M 2 _ p2 u2 r2
+  exact ⟨w,sync_of_one M hw,by omega⟩
+
+theorem fourteenExtra (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 15≤Fintype.card Q)
+    (b : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤14) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+2629≤288*b.length+287*Fintype.card Q := by
+  have p:=start M hs b 14 (by decide) (by omega) rank
+  obtain ⟨u,ul,ru⟩:=advance M 14 _ p b rank
+  obtain ⟨w,hw,wl⟩:=fourteenExtraTwo M hs ge b u rank ru
+  exact ⟨w,hw,by omega⟩
+
+
+end LongReturns.Prices56
+
+/- The three-extra-label tests complement the previous single and
+two-word inequalities. The longer-rank word can be chosen independently. -/
+namespace LongReturns.Frontier56
+open Finset
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+
+def moreOne (m t n L : ℕ) : Prop :=
+  (11≤n ∧ m≤10 ∧ 75*t+74*n≤L+449) ∨
+  (11≤n ∧ m≤10 ∧ 74*t+73*n≤L+428) ∨
+  (11≤n ∧ m≤11 ∧ 107*t+106*n≤L+735) ∨
+  (13≤n ∧ m≤12 ∧ 148*t+147*n≤L+1105) ∨
+  (13≤n ∧ m≤13 ∧ 213*t+212*n≤L+1836) ∨
+  (15≤n ∧ m≤14 ∧ 288*t+287*n≤L+2629)
+
+def moreTwo (m k t s n L : ℕ) : Prop :=
+  (11≤n ∧ m≤10 ∧ k≤9 ∧ 33*t+21*s+53*n≤L+260) ∨
+  (11≤n ∧ m≤10 ∧ k≤9 ∧ 36*t+19*s+54*n≤L+257) ∨
+  (11≤n ∧ m≤11 ∧ k≤10 ∧ 41*t+33*s+73*n≤L+405) ∨
+  (13≤n ∧ m≤12 ∧ k≤11 ∧ 66*t+41*s+106*n≤L+654) ∨
+  (13≤n ∧ m≤13 ∧ k≤12 ∧ 83*t+65*s+147*n≤L+1056) ∨
+  (15≤n ∧ m≤14 ∧ k≤13 ∧ 138*t+75*s+212*n≤L+1654)
+
+theorem extraOne (M : DFA α Q) (hs : M.IsSynchronizing) (b : List α) (L : ℕ)
+    (h : moreOne (univ.image (fun q => M.evalFrom q b)).card b.length (Fintype.card Q) L) :
+    ∃ w : List α, M.IsSynchronizingWord w ∧ w.length ≤ L := by
+  rcases h with ⟨ge,r,p⟩ | ⟨ge,r,p⟩ | ⟨ge,r,p⟩ | ⟨ge,r,p⟩ | ⟨ge,r,p⟩ | ⟨ge,r,p⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.tenExtra M hs ge b r
+    exact ⟨w,hw,by omega⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.tenExtraLong M hs ge b r
+    exact ⟨w,hw,by omega⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.elevenExtra M hs ge b r
+    exact ⟨w,hw,by omega⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.twelveExtra M hs ge b r
+    exact ⟨w,hw,by omega⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.thirteenExtra M hs ge b r
+    exact ⟨w,hw,by omega⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.fourteenExtra M hs ge b r
+    exact ⟨w,hw,by omega⟩
+
+theorem extraTwo (M : DFA α Q) (hs : M.IsSynchronizing) (b u : List α) (L : ℕ)
+    (h : moreTwo (univ.image (fun q => M.evalFrom q b)).card
+      (univ.image (fun q => M.evalFrom q u)).card b.length u.length (Fintype.card Q) L) :
+    ∃ w : List α, M.IsSynchronizingWord w ∧ w.length ≤ L := by
+  rcases h with ⟨ge,r,k,p⟩ | ⟨ge,r,k,p⟩ | ⟨ge,r,k,p⟩ | ⟨ge,r,k,p⟩ | ⟨ge,r,k,p⟩ | ⟨ge,r,k,p⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.tenExtraTwo M hs ge b u r k
+    exact ⟨w,hw,by omega⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.tenExtraLongTwo M hs ge b u r k
+    exact ⟨w,hw,by omega⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.elevenExtraTwo M hs ge b u r k
+    exact ⟨w,hw,by omega⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.twelveExtraTwo M hs ge b u r k
+    exact ⟨w,hw,by omega⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.thirteenExtraTwo M hs ge b u r k
+    exact ⟨w,hw,by omega⟩
+  · obtain ⟨w,hw,wl⟩:=Prices56.fourteenExtraTwo M hs ge b u r k
+    exact ⟨w,hw,by omega⟩
+
+theorem twelveFrom143 (M : DFA α Q) (hs : M.IsSynchronizing) (a : α)
+    (rank : (univ.image (fun q => M.step q a)).card≤12) (ge : 143≤Fintype.card Q) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧ w.length≤(Fintype.card Q-1)^2 := by
+  obtain ⟨w,hw,wl⟩:=Prices56.twelveExtra M hs (by omega) [a] rank
+  simp only [List.length_singleton] at wl
+  have line:=Window54.line 143 (Fintype.card Q) (by decide) ge
+  rw [Window54.cap,if_neg (not_lt.mpr ge)] at line
+  exact ⟨w,hw,by omega⟩
+
+theorem thirteenFrom207 (M : DFA α Q) (hs : M.IsSynchronizing) (a : α)
+    (rank : (univ.image (fun q => M.step q a)).card≤13) (ge : 207≤Fintype.card Q) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧ w.length≤(Fintype.card Q-1)^2 := by
+  obtain ⟨w,hw,wl⟩:=Prices56.thirteenExtra M hs (by omega) [a] rank
+  simp only [List.length_singleton] at wl
+  have line:=Window54.line 207 (Fintype.card Q) (by decide) ge
+  rw [Window54.cap,if_neg (not_lt.mpr ge)] at line
+  exact ⟨w,hw,by omega⟩
+
+theorem fourteenFrom281 (M : DFA α Q) (hs : M.IsSynchronizing) (a : α)
+    (rank : (univ.image (fun q => M.step q a)).card≤14) (ge : 281≤Fintype.card Q) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧ w.length≤(Fintype.card Q-1)^2 := by
+  obtain ⟨w,hw,wl⟩:=Prices56.fourteenExtra M hs (by omega) [a] rank
+  simp only [List.length_singleton] at wl
+  have line:=Window54.line 281 (Fintype.card Q) (by decide) ge
+  rw [Window54.cap,if_neg (not_lt.mpr ge)] at line
+  exact ⟨w,hw,by omega⟩
+
+end LongReturns.Frontier56
+
+
+/- Refine the rank-11 price by separating the actual rank-nine word
+from the universal price for a collision in a ten-set. The words are
+independent. No connectivity hypothesis is needed. -/
+namespace LongReturns.Prices56
+open Finset ChromaticFive LowWord.Reuse OddCycle
+open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+
+set_option maxHeartbeats 3600000 in
+set_option maxRecDepth 8192 in
+theorem threeCosts (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 11≤Fintype.card Q)
+    (b u10 u9 : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤11)
+    (r10 : (univ.image (fun q => M.evalFrom q u10)).card≤10)
+    (r9 : (univ.image (fun q => M.evalFrom q u9)).card≤9)
+    (C : ℕ) (p10 : PairIn M 10 C) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+234≤41*b.length+8*u10.length+6*u9.length+54*Fintype.card Q+13*C := by
+  have p9:=reuse M hs b 9 11 8 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p10
+  obtain ⟨u8,l8,r8⟩:=advance M 9 _ p9 u9 r9
+  have p8:=reuse M hs b 8 11 6 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p9
+  obtain ⟨u7,l7,r7⟩:=advance M 8 _ p8 u8 r8
+  have p7:=reuse M hs b 7 11 4 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p8
+  obtain ⟨u6,l6,r6⟩:=advance M 7 _ p7 u7 r7
+  have p6:=reuse M hs b 6 11 2 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p7
+  obtain ⟨u5,l5,r5⟩:=advance M 6 _ p6 u6 r6
+  have p5:=reuse M hs u10 5 10 1 (by decide) (by omega)
+    (by decide) (by decide) (by decide) r10 _ p6
+  obtain ⟨u4,l4,r4⟩:=advance M 5 _ p5 u5 r5
+  have p4:=Seven56.twoWords M hs 4 (by decide) (by omega) u9 b
+    (by omega) (by omega) _ p5
+  obtain ⟨u3,l3,r3⟩:=advance M 4 _ p4 u4 r4
+  have p3:=Seven56.threeExtra M hs 3 (by decide) (by omega) u7 u10
+    (by omega) (by omega) _ p4
+  obtain ⟨u2,l2,r2⟩:=advance M 3 _ p3 u3 r3
+  have c3:=fourPaint M _ p3
+  have c5:=globalStep M 4 _ _ (by decide) c3 p5
+  have c7:=Palette55.step M hs b 7 11 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c5
+  have c9:=Palette55.step M hs b 9 11 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c7
+  have p2:=AffinePrices.payRank M hs u10 10 _ (by omega) (by omega) c9
+  obtain ⟨w,wl,hw⟩:=advance M 2 _ p2 u2 r2
+  exact ⟨w,sync_of_one M hw,by omega⟩
+
+theorem threeWords (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 11≤Fintype.card Q)
+    (b u z : List α) (rb : (univ.image (fun q => M.evalFrom q b)).card≤11)
+    (ru : (univ.image (fun q => M.evalFrom q u)).card≤10)
+    (rz : (univ.image (fun q => M.evalFrom q z)).card≤9) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+351≤41*b.length+21*u.length+6*z.length+67*Fintype.card Q := by
+  have p:=start M hs u 10 (by decide) (by omega) ru
+  obtain ⟨w,hw,wl⟩:=threeCosts M hs ge b u z rb ru rz _ p
+  exact ⟨w,hw,by omega⟩
+end LongReturns.Prices56
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 6000000 in
 theorem OMA.solution : OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1_H2_R1.H1 := by
-  constructor
-  · intro α Q inst dec M hs b L
-    dsimp only
-    intro pay
-    rcases pay with ⟨ge,r,p⟩ | ⟨ge,r,p⟩ | ⟨ge,r,p⟩ | ⟨ge,r,p⟩ | ⟨ge,r,p⟩ | ⟨ge,r,p⟩
-    · obtain ⟨w,hw,wl⟩ := LongReturns.ExtraPrices.six M hs ge b r
-      exact ⟨w,hw,by omega⟩
-    · obtain ⟨w,hw,wl⟩ := LongReturns.ExtraPrices.seven M hs ge b r
-      exact ⟨w,hw,by omega⟩
-    · obtain ⟨w,hw,wl⟩ := LongReturns.ExtraPrices.eight M hs ge b r
-      exact ⟨w,hw,by omega⟩
-    · obtain ⟨w,hw,wl⟩ := LongReturns.ExtraPrices.nine M hs ge b r
-      exact ⟨w,hw,by omega⟩
-    · obtain ⟨w,hw,wl⟩ := LongReturns.ExtraPrices.ten M hs ge b r
-      exact ⟨w,hw,by omega⟩
-    · obtain ⟨w,hw,wl⟩ := LongReturns.Projected55.eleven M hs ge b r
-      exact ⟨w,hw,by omega⟩
+  refine ⟨?_,?_,?_⟩
   · intro α Q inst dec M hs b u L
     dsimp only
     intro pay
-    rcases pay with ⟨ge,r,s,p⟩ | ⟨ge,r,s,p⟩ | ⟨ge,r,s,p⟩ | ⟨ge,r,s,p⟩ | ⟨ge,r,s,p⟩ | ⟨ge,r,s,p⟩ | ⟨ge,r,s,p⟩ | ⟨ge,r,s,p⟩ | ⟨ge,r,s,p⟩
-    · obtain ⟨w,hw,wl⟩ := LongReturns.ExtraPrices.sixTwo M hs ge b u r s
-      exact ⟨w,hw,by omega⟩
-    · obtain ⟨w,hw,wl⟩ := LongReturns.ExtraPrices.sevenTwo M hs ge b u r s
-      exact ⟨w,hw,by omega⟩
-    · obtain ⟨w,hw,wl⟩ := LongReturns.ExtraPrices.eightTwo M hs ge b u r s
-      exact ⟨w,hw,by omega⟩
-    · obtain ⟨w,hw,wl⟩ := LongReturns.ExtraPrices.nineTwo M hs ge b u r s
-      exact ⟨w,hw,by omega⟩
-    · obtain ⟨w,hw,wl⟩ := LongReturns.ExtraPrices.tenTwo M hs ge b u r s
-      exact ⟨w,hw,by omega⟩
-    · obtain ⟨w,hw,wl⟩ := LongReturns.Projected55.elevenTwo M hs ge b u r s
-      exact ⟨w,hw,by omega⟩
-    · obtain ⟨w,hw,wl⟩ := LongReturns.OddPrices.sixTwo M hs ge b u r s
-      exact ⟨w,hw,by omega⟩
-    · obtain ⟨w,hw,wl⟩ := LongReturns.OddPrices.eightTwo M hs ge b u r s
-      exact ⟨w,hw,by omega⟩
-    · obtain ⟨w,hw,wl⟩ := LongReturns.OddPrices.tenTwo M hs ge b u r s
-      exact ⟨w,hw,by omega⟩
+    rcases pay with p | p | p | p | p | p | p | p | p | p | p | p | p | p | p | p | p | p | p | p | p | p | p | p | p | p | p | p | p | p
+    · rcases p with ⟨ge,rk,⟨ru,p⟩|p⟩
+      · change 7*b.length+5*u.length+11*Fintype.card Q≤L+32 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.ExtraPrices.sixTwo M hs ge b u rk (by omega)
+        exact ⟨w,hw,by omega⟩
+      · change 17*b.length+16*Fintype.card Q≤L+57 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.ExtraPrices.six M hs ge b rk
+        exact ⟨w,hw,by omega⟩
+    · rcases p with ⟨ge,rk,⟨ru,p⟩|p⟩
+      · change 7*b.length+10*u.length+16*Fintype.card Q≤L+54 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.ExtraPrices.sevenTwo M hs ge b u rk (by omega)
+        exact ⟨w,hw,by omega⟩
+      · change 27*b.length+26*Fintype.card Q≤L+114 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.ExtraPrices.seven M hs ge b rk
+        exact ⟨w,hw,by omega⟩
+    · rcases p with ⟨ge,rk,⟨ru,p⟩|p⟩
+      · change 16*b.length+12*u.length+27*Fintype.card Q≤L+111 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.ExtraPrices.eightTwo M hs ge b u rk (by omega)
+        exact ⟨w,hw,by omega⟩
+      · change 40*b.length+39*Fintype.card Q≤L+195 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.ExtraPrices.eight M hs ge b rk
+        exact ⟨w,hw,by omega⟩
+    · rcases p with ⟨ge,rk,⟨ru,p⟩|p⟩
+      · change 20*b.length+20*u.length+39*Fintype.card Q≤L+184 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.ExtraPrices.nineTwo M hs ge b u rk (by omega)
+        exact ⟨w,hw,by omega⟩
+      · change 60*b.length+59*Fintype.card Q≤L+344 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.ExtraPrices.nine M hs ge b rk
+        exact ⟨w,hw,by omega⟩
+    · rcases p with ⟨ge,rk,⟨ru,p⟩|p⟩
+      · change 36*b.length+25*u.length+60*Fintype.card Q≤L+330 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.ExtraPrices.tenTwo M hs ge b u rk (by omega)
+        exact ⟨w,hw,by omega⟩
+      · change 86*b.length+85*Fintype.card Q≤L+555 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.ExtraPrices.ten M hs ge b rk
+        exact ⟨w,hw,by omega⟩
+    · rcases p with ⟨ge,rk,⟨ru,p⟩|p⟩
+      · change 47*b.length+36*u.length+82*Fintype.card Q≤L+505 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Projected55.elevenTwo M hs ge b u rk (by omega)
+        exact ⟨w,hw,by omega⟩
+      · change 119*b.length+118*Fintype.card Q≤L+865 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Projected55.eleven M hs ge b rk
+        exact ⟨w,hw,by omega⟩
+    · rcases p with ⟨ge,rk,⟨ru,p⟩|p⟩
+      · change 6*b.length+6*u.length+11*Fintype.card Q≤L+32 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.OddPrices.sixTwo M hs ge b u rk (by omega)
+        exact ⟨w,hw,by omega⟩
+      · change 18*b.length+17*Fintype.card Q≤L+62 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.ExtraPrices.six M hs ge b rk
+        exact ⟨w,hw,by omega⟩
+    · rcases p with ⟨ge,rk,⟨ru,p⟩|p⟩
+      · change 15*b.length+13*u.length+27*Fintype.card Q≤L+111 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.OddPrices.eightTwo M hs ge b u rk (by omega)
+        exact ⟨w,hw,by omega⟩
+      · change 41*b.length+40*Fintype.card Q≤L+202 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.ExtraPrices.eight M hs ge b rk
+        exact ⟨w,hw,by omega⟩
+    · rcases p with ⟨ge,rk,⟨ru,p⟩|p⟩
+      · change 35*b.length+26*u.length+60*Fintype.card Q≤L+330 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.OddPrices.tenTwo M hs ge b u rk (by omega)
+        exact ⟨w,hw,by omega⟩
+      · change 87*b.length+86*Fintype.card Q≤L+564 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.ExtraPrices.ten M hs ge b rk
+        exact ⟨w,hw,by omega⟩
+    · rcases p with ⟨ge,rk,⟨ru,p⟩|p⟩
+      · change 8*b.length+9*u.length+16*Fintype.card Q≤L+54 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.sevenTwo M hs ge b u rk (by omega)
+        exact ⟨w,hw,by omega⟩
+      · change 26*b.length+25*Fintype.card Q≤L+108 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.seven M hs ge b rk
+        exact ⟨w,hw,by omega⟩
+    · rcases p with ⟨ge,rk,⟨ru,p⟩|p⟩
+      · change 14*b.length+12*u.length+25*Fintype.card Q≤L+101 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.eightTwo M hs ge b u rk (by omega)
+        exact ⟨w,hw,by omega⟩
+      · change 38*b.length+37*Fintype.card Q≤L+185 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.eight M hs ge b rk
+        exact ⟨w,hw,by omega⟩
+    · rcases p with ⟨ge,rk,⟨ru,p⟩|p⟩
+      · change 18*b.length+18*u.length+35*Fintype.card Q≤L+152 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.nineTwo M hs ge b u rk (by omega)
+        exact ⟨w,hw,by omega⟩
+      · change 54*b.length+53*Fintype.card Q≤L+296 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.nine M hs ge b rk
+        exact ⟨w,hw,by omega⟩
+    · rcases p with ⟨ge,rk,⟨ru,p⟩|p⟩
+      · change 28*b.length+26*u.length+53*Fintype.card Q≤L+281 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.tenTwo M hs ge b u rk (by omega)
+        exact ⟨w,hw,by omega⟩
+      · change 80*b.length+79*Fintype.card Q≤L+515 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.ten M hs ge b rk
+        exact ⟨w,hw,by omega⟩
+    · rcases p with ⟨ge,rk,⟨ru,p⟩|p⟩
+      · change 41*b.length+35*u.length+75*Fintype.card Q≤L+423 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.elevenTwo M hs ge b u rk (by omega)
+        exact ⟨w,hw,by omega⟩
+      · change 111*b.length+110*Fintype.card Q≤L+773 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.eleven M hs ge b rk
+        exact ⟨w,hw,by omega⟩
+    · rcases p with ⟨ge,rk,⟨ru,p⟩|p⟩
+      · change 60*b.length+51*u.length+110*Fintype.card Q≤L+737 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.twelveTwo M hs ge b u rk (by omega)
+        exact ⟨w,hw,by omega⟩
+      · change 162*b.length+161*Fintype.card Q≤L+1298 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.twelve M hs ge b rk
+        exact ⟨w,hw,by omega⟩
+    · rcases p with ⟨ge,rk,⟨ru,p⟩|p⟩
+      · change 91*b.length+64*u.length+154*Fintype.card Q≤L+1105 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.thirteenTwo M hs ge b u rk (by omega)
+        exact ⟨w,hw,by omega⟩
+      · change 219*b.length+218*Fintype.card Q≤L+1873 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.thirteen M hs ge b rk
+        exact ⟨w,hw,by omega⟩
+    · rcases p with ⟨ge,rk,⟨ru,p⟩|p⟩
+      · change 130*b.length+89*u.length+218*Fintype.card Q≤L+1789 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.fourteenTwo M hs ge b u rk (by omega)
+        exact ⟨w,hw,by omega⟩
+      · change 308*b.length+307*Fintype.card Q≤L+2946 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.fourteen M hs ge b rk
+        exact ⟨w,hw,by omega⟩
+    · rcases p with ⟨ge,rk,⟨ru,p⟩|p⟩
+      · change 16*b.length+10*u.length+25*Fintype.card Q≤L+91 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.eightWideTwo M hs ge b u rk (by omega)
+        exact ⟨w,hw,by omega⟩
+      · change 36*b.length+35*Fintype.card Q≤L+161 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.eightWide M hs ge b rk
+        exact ⟨w,hw,by omega⟩
+    · rcases p with ⟨ge,rk,⟨ru,p⟩|p⟩
+      · change 31*b.length+23*u.length+53*Fintype.card Q≤L+260 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.tenWideTwo M hs ge b u rk (by omega)
+        exact ⟨w,hw,by omega⟩
+      · change 77*b.length+76*Fintype.card Q≤L+467 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.tenWide M hs ge b rk
+        exact ⟨w,hw,by omega⟩
+    · rcases p with ⟨ge,rk,⟨ru,p⟩|p⟩
+      · change 65*b.length+46*u.length+110*Fintype.card Q≤L+692 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.twelveWideTwo M hs ge b u rk (by omega)
+        exact ⟨w,hw,by omega⟩
+      · change 157*b.length+156*Fintype.card Q≤L+1198 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.twelveWide M hs ge b rk
+        exact ⟨w,hw,by omega⟩
+    · rcases p with ⟨ge,rk,⟨ru,p⟩|p⟩
+      · change 136*b.length+83*u.length+218*Fintype.card Q≤L+1723 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.fourteenWideTwo M hs ge b u rk (by omega)
+        exact ⟨w,hw,by omega⟩
+      · change 302*b.length+301*Fintype.card Q≤L+2802 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.fourteenWide M hs ge b rk
+        exact ⟨w,hw,by omega⟩
+    · rcases p with ⟨ge,rk,⟨ru,p⟩|p⟩
+      · change 34*b.length+21*u.length+54*Fintype.card Q≤L+257 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.tenLongTwo M hs ge b u rk (by omega)
+        exact ⟨w,hw,by omega⟩
+      · change 76*b.length+75*Fintype.card Q≤L+446 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.tenLong M hs ge b rk
+        exact ⟨w,hw,by omega⟩
+    · rcases p with ⟨ge,rk,⟨ru,p⟩|p⟩
+      · change 71*b.length+42*u.length+112*Fintype.card Q≤L+700 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.twelveLongTwo M hs ge b u rk (by omega)
+        exact ⟨w,hw,by omega⟩
+      · change 155*b.length+154*Fintype.card Q≤L+1162 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.twelveLong M hs ge b rk
+        exact ⟨w,hw,by omega⟩
+    · rcases p with ⟨ge,rk,⟨ru,p⟩|p⟩
+      · change 145*b.length+77*u.length+221*Fintype.card Q≤L+1747 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.fourteenLongTwo M hs ge b u rk (by omega)
+        exact ⟨w,hw,by omega⟩
+      · change 299*b.length+298*Fintype.card Q≤L+2748 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.fourteenLong M hs ge b rk
+        exact ⟨w,hw,by omega⟩
+    · rcases p with ⟨ge,rk,⟨ru,p⟩|p⟩
+      · change 33*b.length+21*u.length+53*Fintype.card Q≤L+260 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.tenExtraTwo M hs ge b u rk (by omega)
+        exact ⟨w,hw,by omega⟩
+      · change 75*b.length+74*Fintype.card Q≤L+449 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.tenExtra M hs ge b rk
+        exact ⟨w,hw,by omega⟩
+    · rcases p with ⟨ge,rk,⟨ru,p⟩|p⟩
+      · change 36*b.length+19*u.length+54*Fintype.card Q≤L+257 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.tenExtraLongTwo M hs ge b u rk (by omega)
+        exact ⟨w,hw,by omega⟩
+      · change 74*b.length+73*Fintype.card Q≤L+428 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.tenExtraLong M hs ge b rk
+        exact ⟨w,hw,by omega⟩
+    · rcases p with ⟨ge,rk,⟨ru,p⟩|p⟩
+      · change 41*b.length+33*u.length+73*Fintype.card Q≤L+405 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.elevenExtraTwo M hs ge b u rk (by omega)
+        exact ⟨w,hw,by omega⟩
+      · change 107*b.length+106*Fintype.card Q≤L+735 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.elevenExtra M hs ge b rk
+        exact ⟨w,hw,by omega⟩
+    · rcases p with ⟨ge,rk,⟨ru,p⟩|p⟩
+      · change 66*b.length+41*u.length+106*Fintype.card Q≤L+654 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.twelveExtraTwo M hs ge b u rk (by omega)
+        exact ⟨w,hw,by omega⟩
+      · change 148*b.length+147*Fintype.card Q≤L+1105 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.twelveExtra M hs ge b rk
+        exact ⟨w,hw,by omega⟩
+    · rcases p with ⟨ge,rk,⟨ru,p⟩|p⟩
+      · change 83*b.length+65*u.length+147*Fintype.card Q≤L+1056 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.thirteenExtraTwo M hs ge b u rk (by omega)
+        exact ⟨w,hw,by omega⟩
+      · change 213*b.length+212*Fintype.card Q≤L+1836 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.thirteenExtra M hs ge b rk
+        exact ⟨w,hw,by omega⟩
+    · rcases p with ⟨ge,rk,⟨ru,p⟩|p⟩
+      · change 138*b.length+75*u.length+212*Fintype.card Q≤L+1654 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.fourteenExtraTwo M hs ge b u rk (by omega)
+        exact ⟨w,hw,by omega⟩
+      · change 288*b.length+287*Fintype.card Q≤L+2629 at p
+        obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.fourteenExtra M hs ge b rk
+        exact ⟨w,hw,by omega⟩
+  · intro α Q inst dec M hs a
+    dsimp only
+    rintro (⟨r,n⟩ | ⟨r,n⟩ | ⟨r,n⟩)
+    · exact LongReturns.Frontier56.twelveFrom143 M hs a r n
+    · exact LongReturns.Frontier56.thirteenFrom207 M hs a r n
+    · exact LongReturns.Frontier56.fourteenFrom281 M hs a r n
+  · intro α Q inst dec M hs b u z
+    dsimp only
+    intro ge rb ru rz
+    exact LongReturns.Prices56.threeWords M hs ge b u z rb ru rz
