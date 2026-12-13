@@ -8,7 +8,7 @@ A shortest odd obstruction to two-colouring has odd cardinality. Each
 even step in the colouring argument is therefore free. The actual
 prefix still pays for every rank drop. Earlier words are reused to
 price pairs without imposing a prefix relation.
-Based on sections 51–56 of cerny-proof-notes by @wzcxykcywl233.
+Based on sections 51–57 of cerny-proof-notes by @wzcxykcywl233.
 The matching argument uses the short fiber bound of the parent.
 -/
 namespace LongReturns
@@ -5127,12 +5127,76 @@ theorem threeWords (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 11≤Fintype.ca
   exact ⟨w,hw,by omega⟩
 end LongReturns.Prices56
 
+
+namespace LongReturns.Prices56
+open Finset ChromaticFive LowWord.Reuse OddCycle
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+theorem withTen56 (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 11≤Fintype.card Q)
+    (b u : List α) (rb : (univ.image (fun q => M.evalFrom q b)).card≤11)
+    (ru : (univ.image (fun q => M.evalFrom q u)).card≤10)
+    (C : ℕ) (p : PairIn M 10 C) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+234≤41*b.length+14*u.length+54*Fintype.card Q+19*C := by
+  obtain ⟨z,zl,rz⟩:=advance M 10 _ p u ru
+  obtain ⟨w,hw,wl⟩:=threeCosts M hs ge b u z rb ru rz _ p
+  exact ⟨w,hw,by omega⟩
+
+end LongReturns.Prices56
+
+/- Price the last eight steps of rank decrease from an independent nine-set pair price. -/
+namespace LongReturns.Prices56
+open Finset ChromaticFive LowWord.Reuse OddCycle
+open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+
+set_option maxHeartbeats 3600000 in
+set_option maxRecDepth 8192 in
+theorem nineCosts (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 11≤Fintype.card Q)
+    (b u10 u9 : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤11)
+    (r10 : (univ.image (fun q => M.evalFrom q u10)).card≤10)
+    (r9 : (univ.image (fun q => M.evalFrom q u9)).card≤9)
+    (q : ℕ) (p9 : PairIn M 9 q) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+130≤28*b.length+8*u10.length+6*u9.length+41*Fintype.card Q+13*q := by
+  obtain ⟨u8,l8,r8⟩:=advance M 9 _ p9 u9 r9
+  have p8:=reuse M hs b 8 11 6 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p9
+  obtain ⟨u7,l7,r7⟩:=advance M 8 _ p8 u8 r8
+  have p7:=reuse M hs b 7 11 4 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p8
+  obtain ⟨u6,l6,r6⟩:=advance M 7 _ p7 u7 r7
+  have p6:=reuse M hs b 6 11 2 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p7
+  obtain ⟨u5,l5,r5⟩:=advance M 6 _ p6 u6 r6
+  have p5:=reuse M hs u10 5 10 1 (by decide) (by omega)
+    (by decide) (by decide) (by decide) r10 _ p6
+  obtain ⟨u4,l4,r4⟩:=advance M 5 _ p5 u5 r5
+  have p4:=Seven56.twoWords M hs 4 (by decide) (by omega) u9 b
+    (by omega) (by omega) _ p5
+  obtain ⟨u3,l3,r3⟩:=advance M 4 _ p4 u4 r4
+  have p3:=Seven56.threeExtra M hs 3 (by decide) (by omega) u7 u10
+    (by omega) (by omega) _ p4
+  obtain ⟨u2,l2,r2⟩:=advance M 3 _ p3 u3 r3
+  have c3:=fourPaint M _ p3
+  have c5:=globalStep M 4 _ _ (by decide) c3 p5
+  have c7:=Palette55.step M hs b 7 11 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c5
+  have c9:=Palette55.step M hs b 9 11 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c7
+  have p2:=AffinePrices.payRank M hs u10 10 _ (by omega) (by omega) c9
+  obtain ⟨w,wl,hw⟩:=advance M 2 _ p2 u2 r2
+  exact ⟨w,sync_of_one M hw,by omega⟩
+
+end LongReturns.Prices56
+
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 6000000 in
 theorem OMA.solution : OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1_H2_R1.H1 := by
-  refine ⟨?_,?_,?_⟩
-  · intro α Q inst dec M hs b u L
-    dsimp only
+  intro α Q inst dec M
+  dsimp only
+  intro hs
+  refine ⟨?_,?_,?_,?_⟩
+  · intro b u L
     intro pay
     rcases pay with p | p | p | p | p | p | p | p | p | p | p | p | p | p | p | p | p | p | p | p | p | p | p | p | p | p | p | p | p | p
     · rcases p with ⟨ge,rk,⟨ru,p⟩|p⟩
@@ -5345,13 +5409,18 @@ theorem OMA.solution : OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_
       · change 288*b.length+287*Fintype.card Q≤L+2629 at p
         obtain ⟨w,hw,wl⟩ := LongReturns.Prices56.fourteenExtra M hs ge b rk
         exact ⟨w,hw,by omega⟩
-  · intro α Q inst dec M hs a
-    dsimp only
+  · intro a
     rintro (⟨r,n⟩ | ⟨r,n⟩ | ⟨r,n⟩)
     · exact LongReturns.Frontier56.twelveFrom143 M hs a r n
     · exact LongReturns.Frontier56.thirteenFrom207 M hs a r n
     · exact LongReturns.Frontier56.fourteenFrom281 M hs a r n
-  · intro α Q inst dec M hs b u z
-    dsimp only
-    intro ge rb ru rz
-    exact LongReturns.Prices56.threeWords M hs ge b u z rb ru rz
+  · intro b u z ge rb ru rz
+    constructor
+    · obtain ⟨w,hw,wl⟩:=LongReturns.Prices56.threeWords M hs ge b u z rb ru rz
+      exact ⟨w,hw,by omega⟩
+    intro E p
+    obtain ⟨w,hw,wl⟩:=LongReturns.Prices56.nineCosts M hs ge b u z rb ru rz E p
+    exact ⟨w,hw,by omega⟩
+  · intro b u ge rb ru C p
+    obtain ⟨w,hw,wl⟩:=LongReturns.Prices56.withTen56 M hs ge b u rb ru C p
+    exact ⟨w,hw,by omega⟩

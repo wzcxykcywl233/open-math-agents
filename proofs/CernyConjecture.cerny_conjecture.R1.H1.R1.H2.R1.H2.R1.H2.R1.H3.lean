@@ -2,15 +2,16 @@ import OMAReductions.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1_H2_
 import Mathlib
 
 /-!
-# A letter of rank at most eleven from 79 states
+# A letter of rank at most eleven from 74 states
 
-This proof combines early, middle and late returns with the same
-linear lower bound on the quadratic budget at every size above 79.
-At 79, either the ten-set collision cost drops or two fixed labels
-leave nine labels in a single orbit.
+An expensive ten-set forces short returns to respect the colliding
+pair. Count states in the reachable sets on both sides, or price a
+collision on the remaining nine labels. The short-return estimate
+extends along the tangent at 77. A single terminal-component argument
+accounts for transient states.
 
-Based on sections 51–56 of cerny-proof-notes by @wzcxykcywl233, including
-the short-exit argument of @neiam00 and the odd cycle bound of Beaudou,
+Based on sections 51–57 of cerny-proof-notes by @wzcxykcywl233, including
+the short-exit argument of @neiam00 and the odd-cycle bound of Beaudou,
 Foucaud and Naserasr, Discrete Applied Mathematics 319 (2022), Corollary 5.
 All graph lemmas used below are proved in this file.
 -/
@@ -770,12 +771,6 @@ def covers (b : Fin 6 → Bool) (p : Fin 4 → Fin 2) : Prop :=
   ∀ i j,p i=p j → edge b i j=true
 end FourPalette
 
-namespace FourPhysical
-open ChromaticFive Finset
-open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
-variable {α Q : Type*}
-end FourPhysical
-
 namespace ChromaticFourTail
 open Finset ChromaticFive
 open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
@@ -805,12 +800,6 @@ theorem step (M : DFA α Q) (hs : M.IsSynchronizing) {r k : ℕ} (hk : 2≤k)
     by simpa only [DFA.evalFrom_of_append,ent] using hit⟩
 
 end ChromaticFourTail
-
-namespace SixPrice
-open Finset ChromaticFive
-open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
-variable {α Q : Type*} [Fintype Q] [DecidableEq Q]
-end SixPrice
 
 namespace LowWord
 open Finset ChromaticFive
@@ -1168,12 +1157,6 @@ theorem reuse (M : DFA α Q) (hs : M.IsSynchronizing) (b : List α)
   exact relax p (by omega)
 
 end LongReturns.LowWord.Reuse
-
-namespace LongReturns.SevenFrontier
-open Finset ChromaticFive LowWord.Reuse
-open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
-variable {α Q : Type} [Fintype Q] [DecidableEq Q]
-end LongReturns.SevenFrontier
 
 namespace LongReturns.OrbitWindow
 open Finset SaturatedRows WeightedBallGrowth
@@ -2400,11 +2383,6 @@ theorem expand (D : DFA γ I) (E : Finset I)
 end LongReturns.SplitWindow
 
 namespace LongReturns.OrbitWindow
-open Finset SaturatedRows ChromaticFive
-variable {α Q : Type} [Fintype Q] [DecidableEq Q]
-end LongReturns.OrbitWindow
-
-namespace LongReturns.OrbitWindow
 open Finset SaturatedRows WeightedBallGrowth
 variable {α Q : Type} [Fintype Q] [DecidableEq Q]
 
@@ -2461,19 +2439,205 @@ theorem jointMenu {I : Type} [Fintype I] [DecidableEq I] (M : DFA α Q)
 end LongReturns.OrbitWindow
 
 namespace LongReturns.OrbitWindow
-open Finset SaturatedRows ChromaticFive LowWord.Reuse
-variable {α Q : Type} [Fintype Q] [DecidableEq Q]
-end LongReturns.OrbitWindow
-
-namespace LongReturns.OrbitWindow
 open Finset SaturatedRows ChromaticFive
 variable {α Q I G Z : Type*}
+
+theorem shortTest [Fintype Q] (M : DFA α Q) (P : Q → Prop)
+    (both : ∃ i j, P i ∧ ¬P j) (x y : Q)
+    (same : ∀ w : List α,w.length ≤ Fintype.card Q-2 →
+      (P (M.evalFrom x w) ↔ P (M.evalFrom y w))) :
+    ∀ w : List α,P (M.evalFrom x w) ↔ P (M.evalFrom y w) := by
+  classical
+  let view (n : ℕ) (q : Q) (w : List α) := w.length ≤ n ∧ P (M.evalFrom q w)
+  let V (n : ℕ) := univ.image (view n)
+  have seed : 2 ≤ (V 0).card := by
+    obtain ⟨i,j,pi,pj⟩ := both
+    apply one_lt_card.mpr
+    refine ⟨view 0 i,mem_image_of_mem _ (mem_univ _),
+      view 0 j,mem_image_of_mem _ (mem_univ _),?_⟩
+    intro eq
+    exact pj (((congrFun eq []).mp ⟨by simp,pi⟩).2)
+  obtain ⟨n,small,stable⟩ : ∃ n ≤ Fintype.card Q-2,(V (n+1)).card ≤ (V n).card := by
+    by_contra! rise
+    have grow (j : ℕ) (jl : j ≤ Fintype.card Q-2+1) : j+2 ≤ (V j).card := by
+      induction j with
+      | zero => exact seed
+      | succ j ih =>
+        have prev := ih (by omega)
+        have inc := rise j (by omega)
+        omega
+    have large := grow _ le_rfl
+    have top : (V (Fintype.card Q-2+1)).card ≤ Fintype.card Q := card_image_le.trans (by simp)
+    omega
+  let trim (v : List α → Prop) (w : List α) := w.length ≤ n ∧ v w
+  have back (q : Q) : trim (view (n+1) q) = view n q := by
+    funext w
+    apply propext
+    exact ⟨fun h => ⟨h.1,h.2.2⟩,fun h => ⟨h.1,h.1.trans (Nat.le_succ _),h.2⟩⟩
+  have im : (V (n+1)).image trim = V n := by
+    simp only [V,image_image,Function.comp_def,back]
+  have inj : Set.InjOn trim (V (n+1)) :=
+    card_image_iff.mp (le_antisymm card_image_le (by rw [im];exact stable))
+  have lift (p q : Q) (h : view n p = view n q) : view (n+1) p = view (n+1) q :=
+    inj (mem_image_of_mem _ (mem_univ _)) (mem_image_of_mem _ (mem_univ _))
+      (by rw [back,back,h])
+  have keep (p q : Q) (h : view n p = view n q) (a : α) :
+      view n (M.step p a) = view n (M.step q a) := by
+    funext w
+    simpa only [view,List.length_cons,Nat.add_le_add_iff_right,DFA.evalFrom_cons] using
+      congrFun (lift _ _ h) (a::w)
+  have init : view n x = view n y := by
+    funext w
+    apply propext
+    exact and_congr_right (fun h => same w (h.trans small))
+  intro w
+  have last : view n (M.evalFrom x w) = view n (M.evalFrom y w) := by
+    induction w using List.reverseRecOn with
+    | nil => exact init
+    | append_singleton w a ih => rw [DFA.evalFrom_of_append,DFA.evalFrom_of_append];exact keep _ _ ih a
+  simpa [view] using (congrFun last []).to_iff
+
+theorem primeAction [Fintype I] (D : DFA G I) (prime : Nat.Prime (Fintype.card I))
+    (perm : ∀ g,Function.Injective (fun i => D.step i g))
+    (full : ∀ i j : I,∃ w : List G,D.evalFrom i w=j)
+    (f : I → Z) (split : ∃ i j,f i ≠ f j)
+    (keep : ∀ i j,f i=f j → ∀ g,f (D.step i g)=f (D.step j g)) :
+    Function.Injective f := by
+  classical
+  let fiber (z : Z) := univ.filter (fun i : I => f i=z)
+  have le (i j : I) : (fiber (f i)).card ≤ (fiber (f j)).card := by
+    obtain ⟨w,rfl⟩ := full i j
+    induction w using List.reverseRecOn with
+    | nil => exact le_rfl
+    | append_singleton w g ih =>
+      rw [DFA.evalFrom_of_append]
+      apply ih.trans
+      rw [←card_image_of_injective _ (perm g)]
+      apply card_le_card
+      intro t ht
+      obtain ⟨x,hx,rfl⟩ := mem_image.mp ht
+      exact mem_filter.mpr ⟨mem_univ _,keep x _ (mem_filter.mp hx).2 g⟩
+  intro i j eq
+  have div : (fiber (f i)).card ∣ Fintype.card I := by
+    rw [←card_univ,card_eq_sum_card_image f univ]
+    apply Finset.dvd_sum
+    intro z hz
+    obtain ⟨x,_,rfl⟩ := mem_image.mp hz
+    exact dvd_of_eq (le_antisymm (le i x) (le x i))
+  rcases prime.eq_one_or_self_of_dvd _ div with one|all
+  · obtain ⟨x,hx⟩ := card_eq_one.mp one
+    have val (y : I) (hy : f y=f i) : y=x :=
+      mem_singleton.mp (hx ▸ (show y∈fiber (f i) from mem_filter.mpr ⟨mem_univ _,hy⟩))
+    exact (val i rfl).trans (val j eq.symm).symm
+  · have every : fiber (f i)=univ :=
+      eq_of_subset_of_card_le (subset_univ _) (by rw [card_univ,all])
+    have val (x : I) : f x = f i := (mem_filter.mp
+      (show x∈fiber (f i) by rw [every];exact mem_univ _)).2
+    obtain ⟨u,v,ne⟩ := split
+    exact (ne ((val u).trans (val v).symm)).elim
+
+theorem crossTail [Fintype I] [DecidableEq I] [Fintype Q] (M : DFA α Q)
+    (a : α) (e : I → Q) (c : Q → I) (entry : ∀ q,M.step q a=e (c q))
+    (prime : Nat.Prime (Fintype.card I)) (k : ℕ)
+    (perm : ∀ u : List α,u.length ≤ k → Function.Injective (ret M e c u))
+    (full : ∀ i j : I, ∃ w : List (Letter α k),(action M e c k).evalFrom i w=j)
+    (U : Finset I) (pos : U.Nonempty) (neg : Uᶜ.Nonempty) (B : ℕ)
+    (cross : ∀ x ∈ U,∀ y ∈ Uᶜ,Cheap M B (e x) (e y)) (x y : Q) :
+    Cheap M (Fintype.card Q-2+1+B) x y := by
+  classical
+  let P (q : Q) := c q ∈ U
+  have both : ∃ i j, P (e i) ∧ ¬P (e j) := by
+    obtain ⟨p,hp⟩ := pos
+    obtain ⟨q,hq⟩ := neg
+    have onto := Finite.surjective_of_injective (perm [] (by simp))
+    obtain ⟨i,rfl⟩ := onto p
+    obtain ⟨j,rfl⟩ := onto q
+    exact ⟨i,j,hp,mem_compl.mp hq⟩
+  have join (w : List α) (wl : w.length ≤ Fintype.card Q-2)
+      (ed : Cheap M B (e (c (M.evalFrom x w))) (e (c (M.evalFrom y w)))) :
+      Cheap M (Fintype.card Q-2+1+B) x y := by
+    obtain ⟨v,vl,hit⟩ := ed
+    refine ⟨w++[a]++v,by simp;omega,?_⟩
+    simpa only [DFA.evalFrom_of_append,DFA.evalFrom_cons,DFA.evalFrom_nil,entry] using hit
+  by_contra fail
+  have eq (w : List α) (wl : w.length ≤ Fintype.card Q-2) :
+      P (M.evalFrom x w) ↔ P (M.evalFrom y w) := by
+    constructor
+    · intro hx
+      by_contra hy
+      exact fail (join w wl (cross _ hx _ (mem_compl.mpr hy)))
+    · intro hy
+      by_contra hx
+      exact fail (join w wl (Cheap.symm (cross _ hy _ (mem_compl.mpr hx))))
+  obtain ⟨i,j,hi,hj⟩ := both
+  have same := shortTest M P ⟨e i,e j,hi,hj⟩ x y eq
+  let f (i : I) (w : List α) := P (M.evalFrom (e i) w)
+  have split : ∃ i j,f i ≠ f j :=
+    ⟨i,j,fun h => hj ((congrFun h []).mp hi)⟩
+  have inj : Function.Injective f := by
+    apply primeAction (action M e c k) prime (fun g => perm g.val g.property) full f split
+    intro i j h g
+    funext w
+    simpa only [f,action,DFA.evalFrom_of_append,DFA.evalFrom_cons,entry] using
+      congrFun h (g.val++a::w)
+  have endeq : f (c x)=f (c y) := by
+    funext w
+    exact propext (by simpa only [f,DFA.evalFrom_cons,entry] using same (a::w))
+  apply fail
+  apply join [] (by simp)
+  change Cheap M B (e (c x)) (e (c y))
+  rw [inj endeq]
+  exact Cheap.refl _ _ _
 
 end LongReturns.OrbitWindow
 
 namespace LongReturns.OrbitWindow
 open Finset SaturatedRows ChromaticFive
 variable {α Q I G : Type*}
+
+theorem primeEscape [Fintype I] (D : DFA G I) (prime : Nat.Prime (Fintype.card I))
+    (perm : ∀ g,Function.Injective (fun i => D.step i g))
+    (full : ∀ i j : I,∃ w : List G,D.evalFrom i w=j)
+    (P : I → Prop) (split : ∃ i j,P i ∧ ¬P j) (x y : I) (ne : x ≠ y) :
+    ∃ w : List G,w.length ≤ Fintype.card I-2 ∧ ¬ (P (D.evalFrom x w) ↔ P (D.evalFrom y w)) := by
+  by_contra! same
+  let f (i : I) (w : List G) := P (D.evalFrom i w)
+  obtain ⟨i,j,pi,pj⟩ := split
+  have inj : Function.Injective f := by
+    apply primeAction D prime perm full f ⟨i,j,fun h => pj ((congrFun h []).mp pi)⟩
+    intro u v h g
+    funext w
+    exact congrFun h (g::w)
+  exact ne (inj (funext fun w => propext (shortTest D P ⟨i,j,pi,pj⟩ x y same w)))
+
+theorem reversedEscape [Fintype I] (D : DFA G I) (prime : Nat.Prime (Fintype.card I))
+    (perm : ∀ g,Function.Injective (fun i => D.step i g))
+    (full : ∀ i j : I,∃ w : List G,D.evalFrom i w=j)
+    (P : I → Prop) (split : ∃ i j,P i ∧ ¬P j) (x y : I) (ne : x ≠ y) :
+    ∃ u v : I, ¬ (P u ↔ P v) ∧ ∃ w : List G,w.length ≤ Fintype.card I-2 ∧
+      D.evalFrom u w=x ∧ D.evalFrom v w=y := by
+  classical
+  let g (a : G) := Equiv.ofBijective (fun i => D.step i a)
+    ⟨perm a,Finite.surjective_of_injective (perm a)⟩
+  let R : DFA G I := ⟨fun i a => (g a).symm i,D.start,Set.univ⟩
+  have rev (w : List G) (i : I) : R.evalFrom (D.evalFrom i w) w.reverse=i := by
+    induction w generalizing i with
+    | nil => rfl
+    | cons a w ih =>
+      rw [List.reverse_cons,DFA.evalFrom_cons,DFA.evalFrom_of_append,ih]
+      exact (g a).symm_apply_apply i
+  have fwd (w : List G) (i : I) : D.evalFrom (R.evalFrom i w) w.reverse=i := by
+    induction w generalizing i with
+    | nil => rfl
+    | cons a w ih =>
+      rw [List.reverse_cons,DFA.evalFrom_cons,DFA.evalFrom_of_append,ih]
+      exact (g a).apply_symm_apply i
+  have all (i j : I) : ∃ w : List G,R.evalFrom i w=j := by
+    obtain ⟨w,rfl⟩ := full j i
+    exact ⟨w.reverse,rev w j⟩
+  obtain ⟨w,wl,h⟩ := primeEscape R prime (fun a => (g a).symm.injective) all P split x y ne
+  exact ⟨_,_,h,w.reverse,by simpa using wl,fwd w x,fwd w y⟩
+
 theorem pullEdge (M : DFA α Q) (a : α) (e : I → Q) (c : Q → I)
     (entry : ∀ q,M.step q a=e (c q)) (k : ℕ) (w : List (Letter α k)) (B : ℕ)
     (i j : I) (ed : Cheap M B (e ((action M e c k).evalFrom i w))
@@ -2490,6 +2654,26 @@ theorem pullEdge (M : DFA α Q) (a : α) (e : I → Q) (c : Q → I)
     · simp only [List.length_append,List.length_cons,Nat.add_mul,Nat.one_mul]
       omega
     · simpa only [action,DFA.evalFrom_of_append,DFA.evalFrom_cons,entry] using eff
+
+theorem crossSeed [Fintype I] [DecidableEq I] (M : DFA α Q)
+    (a : α) (e : I → Q) (c : Q → I) (entry : ∀ q,M.step q a=e (c q))
+    (prime : Nat.Prime (Fintype.card I)) (k : ℕ)
+    (perm : ∀ u : List α,u.length ≤ k → Function.Injective (ret M e c u))
+    (full : ∀ i j : I, ∃ w : List (Letter α k),(action M e c k).evalFrom i w=j)
+    (U : Finset I) (pos : U.Nonempty) (neg : Uᶜ.Nonempty)
+    (B : ℕ) (i j : I) (ne : i ≠ j) (ed : Cheap M B (e i) (e j)) :
+    ∃ x ∈ U,∃ y ∈ Uᶜ,Cheap M (B+(Fintype.card I-2)*(k+1)) (e x) (e y) := by
+  obtain ⟨p,hp⟩ := pos
+  obtain ⟨q,hq⟩ := neg
+  obtain ⟨u,v,diff,w,wl,ux,vy⟩ := reversedEscape (action M e c k) prime
+    (fun a => perm a.val a.property) full (fun i => i∈U) ⟨p,q,hp,mem_compl.mp hq⟩ i j ne
+  have hit : Cheap M (B+(Fintype.card I-2)*(k+1)) (e u) (e v) := by
+    obtain ⟨z,zl,ze⟩ := pullEdge M a e c entry k w B u v (by rw [ux,vy];exact ed)
+    exact ⟨z,zl.trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ wl) _),ze⟩
+  by_cases h : u∈U
+  · exact ⟨u,h,v,mem_compl.mpr (fun t => diff (iff_of_true h t)),hit⟩
+  · exact ⟨v,by by_contra miss; exact diff (iff_of_false h miss),u,mem_compl.mpr h,Cheap.symm hit⟩
+
 end LongReturns.OrbitWindow
 
 namespace LongReturns.OrbitWindow
@@ -2584,6 +2768,70 @@ end LongReturns.OrbitWindow
 namespace LongReturns.OrbitWindow
 open Finset SaturatedRows ChromaticFive WeightedBallGrowth
 variable {α Q I : Type*}
+
+theorem twoTail [Fintype I] [DecidableEq I] [Fintype Q] (M : DFA α Q)
+    (a : α) (e : I → Q) (c : Q → I) (entry : ∀ q,M.step q a=e (c q))
+    (prime : Nat.Prime (Fintype.card I)) (k : ℕ)
+    (perm : ∀ u : List α,u.length ≤ k → Function.Injective (ret M e c u))
+    (full : ∀ i j : I, ∃ w : List (Letter α k),(action M e c k).evalFrom i w=j)
+    (U : Finset I) (pos : U.Nonempty) (neg : Uᶜ.Nonempty)
+    (l : ℕ) (lk : l≤k)
+    (stable : Stable (action M e c k) (fun u => u.val.length≤l) U)
+    (chain : ∀ X Y : Finset I,X.Nonempty → X⊂Y → Y≠univ →
+      Stable (action M e c k) (fun u => u.val.length≤l) X →
+      Stable (action M e c k) (fun u => u.val.length≤l) Y → False)
+    (B : ℕ) (i j : I) (ne : i ≠ j) (ed : Cheap M B (e i) (e j)) (x y : Q) :
+    Cheap M (Fintype.card Q-2+1+(B+(Fintype.card I-2)*(k+1)+(U.card*Uᶜ.card-1)*(l+1))) x y := by
+  classical
+  let D := action M e c l
+  have short (W : Finset I) (s : Stable (action M e c k) (fun u => u.val.length≤l) W) :
+      ∀ i∈W,∀ g,D.step i g∈W := fun i hi g => s i hi ⟨g.val,g.property.trans lk⟩ g.property
+  have inside (W : Finset I) (proper : W≠univ)
+      (s : Stable (action M e c k) (fun u => u.val.length≤l) W) :
+      ∀ i∈W,∀ j∈W,∃ w : List (Letter α l),D.evalFrom i w=j := by
+    intro i hi j hj
+    let X := univ.filter (fun t => ∃ w : List (Letter α l),D.evalFrom i w=t)
+    have xi : i∈X := mem_filter.mpr ⟨mem_univ _,[],rfl⟩
+    have sub : X⊆W := by
+      intro t ht
+      obtain ⟨w,rfl⟩ := (mem_filter.mp ht).2
+      clear ht
+      induction w using List.reverseRecOn with
+      | nil => exact hi
+      | append_singleton w g ih => rw [DFA.evalFrom_of_append];exact short W s _ ih g
+    have st : Stable (action M e c k) (fun u => u.val.length≤l) X := by
+      intro t ht g gl
+      obtain ⟨w,rfl⟩ := (mem_filter.mp ht).2
+      exact mem_filter.mpr ⟨mem_univ _,w++[⟨g.val,gl⟩],by rw [DFA.evalFrom_of_append];rfl⟩
+    have eq : X=W := by
+      by_contra bad
+      exact chain X W ⟨i,xi⟩ (ssubset_of_subset_of_ne sub bad) proper st s
+    exact (mem_filter.mp (show j∈X by rw [eq]; exact hj)).2
+  have dual : Stable (action M e c k) (fun u => u.val.length≤l) Uᶜ := by
+    intro i hi g gl
+    apply mem_compl.mpr
+    exact fun h => mem_compl.mp hi
+      ((reflect M e c l k lk (fun _ d => perm _ (d.trans lk)) U stable _ gl i).mp h)
+  have up : U≠univ := by
+    obtain ⟨i,hi⟩ := neg
+    exact fun h => mem_compl.mp hi (by rw [h];exact mem_univ _)
+  have vp : Uᶜ≠univ := by
+    obtain ⟨i,hi⟩ := pos
+    exact fun h => mem_compl.mp (show i∈Uᶜ by rw [h];exact mem_univ _) hi
+  have cop : Nat.Coprime U.card Uᶜ.card := by
+    rw [card_compl,Nat.coprime_sub_self_right U.card_le_univ]
+    exact (Nat.coprime_of_lt_prime (card_pos.mpr pos).ne'
+      (lt_of_le_of_ne U.card_le_univ (fun h => up (eq_of_subset_of_card_le (subset_univ _)
+        (by rw [card_univ,h])))) prime).symm
+  obtain ⟨p,ph,q,qh,hit⟩ := crossSeed M a e c entry prime k perm full U pos neg B i j ne ed
+  apply crossTail M a e c entry prime k perm full U pos neg _ _ x y
+  intro r rh t th
+  obtain ⟨w,wl,u,v⟩ := productOrbit D U Uᶜ cop
+    (fun g => perm g.val (g.property.trans lk)) (short _ stable) (short _ dual)
+    (inside _ up stable) (inside _ vp dual) r rh t th p ph q qh
+  obtain ⟨z,zl,ze⟩ := pullEdge M a e c entry l w (B+(Fintype.card I-2)*(k+1)) r t
+    (by change Cheap M _ (e (D.evalFrom r w)) (e (D.evalFrom t w));rw [u,v];exact hit)
+  exact ⟨z,zl.trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ wl) _),ze⟩
 end LongReturns.OrbitWindow
 
 namespace LongReturns.PrimeGate
@@ -2836,13 +3084,6 @@ def price (n d k : ℕ) :=
 
 end LongReturns.OrbitWindow
 
-namespace LongReturns.SevenSplice
-open Finset
-open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1_H1_R1
-open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1_H1_R1.CernyTerminalSplice
-open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
-end LongReturns.SevenSplice
-
 namespace LongReturns.OrbitWindow
 open Finset ChromaticFive SaturatedRows
 variable {α Q : Type} [Fintype Q] [DecidableEq Q]
@@ -2861,13 +3102,6 @@ namespace LongReturns.SplitWindow
 open Finset WeightedBallGrowth SaturatedRows OrbitWindow
 open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
 abbrev J := Fin 7
-variable {α Q : Type} [Fintype Q] [DecidableEq Q]
-end LongReturns.SplitWindow
-
-namespace LongReturns.SplitWindow
-open Finset WeightedBallGrowth SaturatedRows OrbitWindow ChromaticFive LowWord.Reuse
-open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
-
 variable {α Q : Type} [Fintype Q] [DecidableEq Q]
 end LongReturns.SplitWindow
 
@@ -2986,18 +3220,6 @@ def Hard (M : DFA α Q) (e : I→Q) (B : ℕ) (X : Finset I) :=
 variable [Fintype Q]
 end LongReturns.SplitWindow
 
-namespace LongReturns.SplitWindow
-open Finset SaturatedRows ChromaticFive WeightedBallGrowth OrbitWindow
-open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
-variable {α Q : Type} [Fintype Q]
-variable [DecidableEq Q]
-end LongReturns.SplitWindow
-
-namespace RankSevenFromTwentyOne
-open Finset LongReturns LongReturns.OrbitWindow
-variable {α Q : Type} [Fintype Q] [DecidableEq Q]
-end RankSevenFromTwentyOne
-
 namespace LongReturns.RankSplice
 open Finset
 open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1_H1_R1
@@ -3087,11 +3309,6 @@ theorem assemble {α Q : Type} [Fintype Q] [DecidableEq Q] (M : DFA α Q) (hs : 
 end LongReturns.RankSplice
 
 namespace LongReturns.OrbitWindow
-open Finset LowWord.Reuse ChromaticFive
-variable {α Q : Type} [Fintype Q] [DecidableEq Q]
-end LongReturns.OrbitWindow
-
-namespace LongReturns.OrbitWindow
 open Finset SaturatedRows
 variable {α Q : Type} [Fintype Q] [DecidableEq Q]
 
@@ -3107,350 +3324,54 @@ def nineBound (n : ℕ) := max ((110*n-450)/2) ((267*n-876)/5)
 def tenBound (n : ℕ) := max ((161*n-776)/2) ((387*n-1543)/5)
 end LongReturns.OrbitWindow
 
-namespace LongReturns.NearWindow
-open Finset WeightedBallGrowth SaturatedRows OrbitWindow SplitWindow ChromaticFive LowWord.Reuse
-open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
-
-variable {α Q : Type} [Fintype Q] [DecidableEq Q] {r : ℕ}
-
-section
-variable {γ I : Type} [Fintype I] [DecidableEq I]
-
-theorem coverPair (D : DFA γ I) (perm : ∀ b,Function.Injective (fun i => D.step i b))
-    (n : Fintype.card I=r) (big : 7≤r) (F U : Finset I) (fc : F.card=2) (un : U.Nonempty)
-    (uf : U⊆F) (su : Closed D U)
-    (only : ∀ S : Finset I,S.Nonempty → S≠univ → Closed D S → S=U ∨ S=Uᶜ)
-    (T : Finset I) (tc : T.card=r-2) (part : ∃ i∈T,i∈U) :
-    (∃ w : List γ,w.length≤2 ∧ F⊆T.image (fun i => D.evalFrom i w)) ∨
-    (U.card=2 ∧ ∃ X : Finset I,X.card=r-1 ∧ ∀ x∈X,∀ y∈X,
-      ∃ w : List γ,w.length≤2 ∧ x∈T.image (fun i => D.evalFrom i w) ∧ y∈T.image (fun i => D.evalFrom i w)):=by
-  classical
-  obtain ⟨f,ft,fu⟩:=part
-  let E:=Uᶜ
-  have whole (S : Finset I) (sn : S.Nonempty) (se : S⊂E) : ¬ Closed D S:=by
-    intro st
-    have proper : S≠univ:=by
-      intro eq
-      exact (mem_compl.mp (se.le (show f∈S from eq ▸ mem_univ _))) fu
-    rcases only _ sn proper st with eq|eq
-    · exact (mem_compl.mp (se.le (show f∈S from eq ▸ fu))) fu
-    · exact se.ne eq
-  have map (w : List γ) (i : I) : D.evalFrom i w∈U ↔ i∈U:=by
-    have sub : U.image (fun j => D.evalFrom j w) ⊆ U:=by
-      apply image_subset_iff.mpr
-      intro j hj
-      induction w generalizing j with
-      | nil => exact hj
-      | cons b w ih => exact ih _ (su j hj b)
-    obtain ⟨p,hp⟩:=GenericHoles.eval_perm D perm w
-    simp only [hp] at sub ⊢
-    have eq:=eq_of_subset_of_card_le sub (by rw [card_image_of_injective _ p.injective])
-    exact ⟨fun h => by
-      rw [←eq] at h
-      obtain ⟨j,hj,h⟩:=mem_image.mp h
-      exact p.injective h ▸ hj,fun h => sub (mem_image_of_mem _ h)⟩
-  have em (w : List γ) (i : I) : D.evalFrom i w∈E ↔ i∈E:=by simp [E,map]
-  have ue:=card_le_card uf
-  have up:=card_pos.mpr un
-  have ec : E.card=r-U.card:=by rw [show E=Uᶜ from rfl,card_compl,n]
-  by_cases us : U.card=1
-  · obtain ⟨q,eq⟩:=card_eq_one.mp us
-    have fq : f=q:=mem_singleton.mp (eq ▸ fu)
-    subst q
-    obtain ⟨y,hy⟩:=card_pos.mp (show 0<(F.erase f).card by rw [card_erase_of_mem (uf fu),fc];decide)
-    obtain ⟨yf,yy⟩:=mem_erase.mp hy
-    have ff : ({f,y}:Finset I)=F:=eq_of_subset_of_card_le
-      (by simp [insert_subset_iff,uf fu,yy]) (by rw [fc,card_pair (Ne.symm yf)])
-    have ye : y∈E:=by simp [E,eq,yf]
-    obtain ⟨w,wl,i,it,iy⟩ : ∃ w : List γ,w.length≤2 ∧ ∃ i∈T.erase f,D.evalFrom i w=y:=by
-      by_contra! none
-      have xc : (T.erase f).card=r-3:=by rw [card_erase_of_mem ft,tc];omega
-      have b:=expand D E whole (T.erase f) (E.erase y) (card_pos.mp (by omega)) (erase_ssubset ye) 2 (by
-        intro w wl i hi
-        exact mem_erase.mpr ⟨none w wl i hi,(em w i).mpr (by simp [E,eq,(mem_erase.mp hi).1])⟩)
-      rw [card_erase_of_mem ye] at b;omega
-    have fixed : D.evalFrom f w=f:=mem_singleton.mp (eq ▸ (map w f).mpr fu)
-    refine Or.inl ⟨w,wl,?_⟩
-    rw [←ff]
-    exact insert_subset_iff.mpr ⟨mem_image.mpr ⟨f,ft,fixed⟩,singleton_subset_iff.mpr
-      (mem_image.mpr ⟨i,(mem_erase.mp it).2,iy⟩)⟩
-  have u2 : U.card=2:=by omega
-  have eq:=eq_of_subset_of_card_le uf (by omega)
-  by_cases inside : U⊆T
-  · exact Or.inl ⟨[],by simp,by simpa [←eq] using inside⟩
-  obtain ⟨r,ru,rt⟩:=not_subset.mp inside
-  have rem : ∃ z∈E,∀ y∈E,y≠z → y∈T:=by
-    have rT : r∈Tᶜ:=mem_compl.mpr rt
-    have size : ((Tᶜ).erase r).card=1:=by rw [card_erase_of_mem rT,card_compl,n,tc];omega
-    obtain ⟨z,hz⟩:=card_eq_one.mp size
-    have zr : z∈(Tᶜ).erase r:=hz ▸ mem_singleton_self _
-    have ze : z∈E:=by
-      apply mem_compl.mpr
-      intro zu
-      have zf : z≠f:=fun h => (mem_compl.mp (mem_erase.mp zr).2) (h ▸ ft)
-      have small : ({r,f}:Finset I)=U:=eq_of_subset_of_card_le
-        (by simp [insert_subset_iff,ru,fu]) (by rw [u2,card_pair (show r≠f by intro h;exact rt (h ▸ ft))])
-      rw [←small,mem_insert,mem_singleton] at zu
-      exact (zu.elim (mem_erase.mp zr).1 zf)
-    refine ⟨z,ze,?_⟩
-    intro y ye yz
-    by_contra no
-    have yr : y≠r:=fun h => (mem_compl.mp ye) (h ▸ ru)
-    exact yz (mem_singleton.mp (hz ▸ (show y∈(Tᶜ).erase r from mem_erase.mpr ⟨yr,mem_compl.mpr no⟩)))
-  obtain ⟨z,ze,all⟩:=rem
-  have covers (w : List γ) (i : I) (ie : i∈E) (out : D.evalFrom z w≠i) :
-      i∈T.image (fun j => D.evalFrom j w):=by
-    obtain ⟨p,hp⟩:=GenericHoles.eval_perm D perm w
-    obtain ⟨j,jw⟩:=p.surjective i
-    have value : D.evalFrom j w=i:=(hp j).trans jw
-    refine mem_image.mpr ⟨j,all _ ((em w j).mp (value ▸ ie)) ?_,value⟩
-    intro h; exact out (h ▸ value)
-  have fresh (C : Finset I) (le : C.card≤2) : ∃ w : List γ,w.length≤2 ∧ D.evalFrom z w∉C:=by
-    by_contra! no
-    have lt : C∩E⊂E:=ssubset_of_subset_of_ne inter_subset_right (by
-      have b:=card_le_card (show C∩E⊆C from inter_subset_left)
-      intro eq;rw [eq] at b;omega)
-    have b:=expand D E whole {z} (C∩E) (by simp) lt 2 (by
-      intro w wl i hi
-      obtain rfl:=mem_singleton.mp hi
-      exact mem_inter.mpr ⟨no w wl,(em w _).mpr ze⟩)
-    rw [card_singleton] at b
-    have sub:=card_le_card (show C∩E⊆C from inter_subset_left)
-    omega
-  obtain ⟨g,gu,allg⟩ : ∃ g∈U,∀ x∈E,∃ w : List γ,w.length≤2 ∧
-      g∈T.image (fun j => D.evalFrom j w) ∧ x∈T.image (fun j => D.evalFrom j w):=by
-    by_contra! fail
-    choose bad be avoid using fail
-    let Z:=U.attach.image (fun i => bad i.val i.property)
-    have zc : Z.card≤2:=by simpa [u2] using (card_image_le (s:=U.attach) (f:=fun i => bad i.val i.property))
-    obtain ⟨w,wl,out⟩:=fresh Z zc
-    have ff : D.evalFrom f w∈U:=(map w f).mpr fu
-    have ne : D.evalFrom z w≠bad _ ff:=fun e => out (mem_image.mpr ⟨⟨_,ff⟩,mem_attach _ _,e.symm⟩)
-    exact avoid _ ff w wl (mem_image_of_mem _ ft) (covers _ _ (be _ ff) ne)
-  refine Or.inr ⟨u2,insert g E,by rw [card_insert_of_notMem (show g∉E by simpa [E] using gu),ec,u2];omega,?_⟩
-  intro x hx y hy
-  rcases mem_insert.mp hx with rfl|xe <;> rcases mem_insert.mp hy with rfl|ye
-  · obtain ⟨w,wl,h,_⟩:=allg _ ze;exact ⟨w,wl,h,h⟩
-  · exact allg _ ye
-  · obtain ⟨w,wl,h,k⟩:=allg _ xe;exact ⟨w,wl,k,h⟩
-  · obtain ⟨w,wl,out⟩:=fresh {x,y} card_le_two
-    simp only [mem_insert,mem_singleton,not_or] at out
-    exact ⟨w,wl,covers w _ xe out.1,covers w _ ye out.2⟩
-
-end
-
-omit [DecidableEq Q] in
-theorem oneMissing (big : 7≤r) (M : DFA α Q) (hs : M.IsSynchronizing) (a : α)
-    (e : (Fin r)→Q) (c : Q→(Fin r)) (onto : Function.Surjective c) (entry : ∀ q,M.step q a=e (c q))
-    (h : List α) (s : (Fin r)→(Fin r)) (gate : ∀ i,M.evalFrom (e i) h=e (s i))
-    (bad : ¬Function.Injective s) :
-    Turn M e (r-1) (Fintype.card Q-(r-1)+1+1+h.length):=by
-  classical
-  intro X xc
-  let R:=univ.image s
-  by_cases easy : ¬Set.InjOn s X
-  · unfold Set.InjOn at easy
-    push Not at easy
-    obtain ⟨x,hx,y,hy,eq,d⟩:=easy
-    exact ⟨h,s,by omega,gate,x,hx,y,hy,d,eq⟩
-  have inj : Set.InjOn s X:=not_not.mp easy
-  have low : (r-1)≤R.card:=by
-    have sub : X.image s⊆R:=image_mono s (subset_univ _)
-    rw [←xc,←card_image_of_injOn inj]
-    exact card_le_card sub
-  have high : R.card≤(r-1):=by
-    by_contra! ge
-    have ub:=R.card_le_univ
-    have eq : R.card=(univ : Finset (Fin r)).card:=by simp only [card_univ,Fintype.card_fin] at ub ⊢;omega
-    exact bad (by simpa [Set.injOn_univ] using (card_image_iff.mp eq : Set.InjOn s (univ : Finset (Fin r))))
-  let f (q : Q) : R:=⟨s (c q),mem_image_of_mem _ (mem_univ _)⟩
-  have sur : Function.Surjective f:=by
-    intro r
-    obtain ⟨i,_,eq⟩:=mem_image.mp r.property
-    obtain ⟨q,rfl⟩:=onto i
-    exact ⟨q,Subtype.ext eq⟩
-  let j : R ≃ X:=Fintype.equivOfCardEq (by simp only [Fintype.card_coe];omega)
-  obtain ⟨w,wl,loss⟩:=short_fiber_collision M hs f sur (fun i => e (j i).val) (by rw [Fintype.card_coe];omega)
-  unfold Function.Injective at loss
-  push Not at loss
-  obtain ⟨r,t,eq,ne⟩:=loss
-  rw [Fintype.card_coe] at wl
-  exact ⟨(w++[a])++h,fun i => s (c (M.evalFrom (e i) w)),by simp;omega,
-    fun i => by rw [DFA.evalFrom_of_append,DFA.evalFrom_of_append];change M.evalFrom (M.step _ a) h=_;rw [entry,gate],
-    _,(j r).property,_,(j t).property,fun he => ne (j.injective (Subtype.ext he)),congrArg Subtype.val eq⟩
-
-omit [Fintype Q] [DecidableEq Q] in
-theorem rawTwo (M : DFA α Q) (a : α) (e : (Fin r)→Q) (c : Q→(Fin r)) (entry : ∀ q,M.step q a=e (c q))
-    (j : ℕ) (w : List (Letter α j)) (wl : w.length≤2) :
-    ∃ r : List α,r.length≤2*(j+1) ∧ ∀ i,M.evalFrom (e i) r=e ((action M e c j).evalFrom i w):=by
-  have lim (u : List (Letter α j)) : cost fee u≤u.length*(j+1):=by
-    induction u with
-    | nil => simp
-    | cons b u ih =>
-      simp only [cost_cons,fee,List.length_cons,Nat.succ_mul]
-      have :=b.property
-      omega
-  obtain ⟨r,rl,eff⟩:=realize M a e c entry j w
-  exact ⟨r,rl.trans ((lim w).trans (Nat.mul_le_mul_right _ wl)),eff⟩
-
-omit [Fintype Q] [DecidableEq Q] in
-theorem land (M : DFA α Q) (e : (Fin r)→Q) (X : Finset (Fin r)) (u : List α) (f : (Fin r)→(Fin r))
-    (act : ∀ i,M.evalFrom (e i) u=e (f i)) (v : List α) (g : (Fin r)→(Fin r))
-    (eff : ∀ i,M.evalFrom (e i) v=e (g i))
-    (x y : (Fin r)) (ne : x≠y) (eq : g x=g y)
-    (xx : x∈X.image f) (yy : y∈X.image f) :
-    ∃ w : List α,∃ d : (Fin r)→(Fin r),w.length≤u.length+v.length ∧ (∀ i,M.evalFrom (e i) w=e (d i)) ∧
-      ∃ i∈X,∃ l∈X,i≠l ∧ d i=d l:=by
-  obtain ⟨i,hi,ix⟩:=mem_image.mp xx
-  obtain ⟨l,hl,ly⟩:=mem_image.mp yy
-  refine ⟨u++v,g ∘ f,by simp,fun z => by rw [DFA.evalFrom_of_append,act,eff];rfl,
-    i,hi,l,hl,fun h => ne (by rw [←ix,←ly,h]),?_⟩
-  simp [ix,ly,eq]
-
-theorem approach (big : 7≤r) (M : DFA α Q) (reach : ∀ q r : Q,∃ w : List α,M.evalFrom q w=r)
-    (e : (Fin r)→Q) (c : Q→(Fin r)) (ei : Function.Injective e)
-    (U T : Finset (Fin r)) (tc : T.card=(r-2)) (m : ℕ) (rich : U.card+m≤(pool c U).card) (un : U.Nonempty) :
-    ∃ w : List α,w.length≤Fintype.card Q-(U.card+m+(r-3)) ∧ ∃ i∈T,c (M.evalFrom (e i) w)∈U:=by
-  classical
-  by_contra! none
-  have tn : T.Nonempty:=card_pos.mp (by omega)
-  have pos:=card_pos.mpr un
-  have proper : (pool c U)ᶜ≠univ:=by
-    intro eq
-    have n:=congrArg Finset.card eq
-    rw [card_compl,card_univ] at n
-    have top:=(pool c U).card_le_univ
-    omega
-  have b:=short_ball M reach (T.image e) (pool c U)ᶜ (tn.image _) proper
-    (Fintype.card Q-(U.card+m+(r-3))) (by
-      intro q hq w wl
-      obtain ⟨i,hi,rfl⟩:=mem_image.mp hq
-      exact mem_compl.mpr (fun h => none w wl i hi (mem_filter.mp h).2))
-  rw [card_image_of_injective _ ei,card_compl] at b
-  omega
-
-set_option maxHeartbeats 900000 in
-theorem twoMissing (big : 7≤r) (M : DFA α Q) (a : α) (reach : ∀ q r : Q,∃ w : List α,M.evalFrom q w=r)
-    (e : (Fin r)→Q) (c : Q→(Fin r)) (ei : Function.Injective e) (entry : ∀ q,M.step q a=e (c q))
-    (j m : ℕ) (perm : ∀ w : List α,w.length≤j → Function.Injective (ret M e c w))
-    (h : List α) (s : (Fin r)→(Fin r)) (gate : ∀ i,M.evalFrom (e i) h=e (s i))
-    (x y : (Fin r)) (ne : x≠y) (hit : s x=s y)
-    (U : Finset (Fin r)) (un : U.Nonempty) (uf : U⊆{x,y}) (su : Closed (action M e c j) U)
-    (rich : U.card+m≤(pool c U).card)
-    (only : ∀ S : Finset (Fin r),S.Nonempty → S≠univ → Closed (action M e c j) S → S=U ∨ S=Uᶜ)
-    (B : ℕ) (six : Turn M e (r-1) B)
-    (C : ℕ) (c₁ : Fintype.card Q-(m+(r-2))+1+2*(j+1)+h.length≤C)
-    (c₂ : Fintype.card Q-(m+(r-1))+1+2*(j+1)+B≤C) :
-    Turn M e (r-2) C:=by
-  classical
-  intro T tc
-  obtain ⟨w,wl,i,hi,inU⟩:=approach big M reach e c ei U T tc m rich un
-  let V:=T.image (ret M e c w)
-  have eff (i : (Fin r)) : M.evalFrom (e i) (w++[a])=e (ret M e c w i):=by simp [ret,row,DFA.evalFrom_of_append,entry]
-  have pos:=card_pos.mpr un
-  by_cases inj : Set.InjOn (ret M e c w) T
-  swap
-  · unfold Set.InjOn at inj
-    push Not at inj
-    obtain ⟨i,ii,l,li,eq,d⟩:=inj
-    exact ⟨w++[a],_,by simp;omega,eff,i,ii,l,li,d,eq⟩
-  have vc : V.card=(r-2):=(card_image_of_injOn inj).trans tc
-  let D:=action M e c j
-  have ip (b : Letter α j) : Function.Injective (fun r => D.step r b):=perm _ b.property
-  have part : ∃ q∈V,q∈U:=⟨_,mem_image_of_mem _ hi,inU⟩
-  have setup (t : List (Letter α j)) (tl : t.length≤2) :
-      ∃ z : List α,z.length≤w.length+1+2*(j+1) ∧
-        ∀ q,M.evalFrom (e q) z=e (D.evalFrom (ret M e c w q) t):=by
-    obtain ⟨r,rl,act⟩:=rawTwo M a e c entry j t tl
-    exact ⟨(w++[a])++r,by simp;omega,fun q => by rw [DFA.evalFrom_of_append,eff,act]⟩
-  have lift (t : List (Letter α j)) (q : (Fin r)) (mem : q∈V.image (fun r => D.evalFrom r t)) :
-      q∈T.image (fun i => D.evalFrom (ret M e c w i) t):=by
-    simpa [V,image_image,Function.comp_def] using mem
-  rcases coverPair D ip (Fintype.card_fin _) big _ U (card_pair ne) un uf su only V vc part with left|right
-  · obtain ⟨t,tl,safe⟩:=left
-    obtain ⟨z,zl,act⟩:=setup t tl
-    obtain ⟨r,f,rl,fr,red⟩:=land M e T z _ act h s gate x y ne hit
-      (lift _ _ (safe (by simp))) (lift _ _ (safe (by simp)))
-    exact ⟨r,f,by omega,fr,red⟩
-  · obtain ⟨u2,X,xc,pair⟩:=right
-    obtain ⟨v,g,vl,gv,p,hp,q,hq,d,eq⟩:=six _ xc
-    obtain ⟨t,tl,xx,yy⟩:=pair p hp q hq
-    obtain ⟨z,zl,act⟩:=setup t tl
-    obtain ⟨r,f,rl,fr,red⟩:=land M e T z _ act v g gv p q d eq (lift _ _ xx) (lift _ _ yy)
-    exact ⟨r,f,by omega,fr,red⟩
-
-omit [Fintype Q] [DecidableEq Q] in
-theorem loosen {M : DFA α Q} {e : Fin r → Q} {i A B : ℕ}
-    (h : Turn M e i A) (le : A ≤ B) : Turn M e i B := by
-  intro X xc
-  obtain ⟨w,f,wl,hw,red⟩:=h X xc
-  exact ⟨w,f,wl.trans le,hw,red⟩
-
-set_option maxHeartbeats 1000000 in
-theorem middleTurns (M : DFA α Q) (hs : M.IsSynchronizing) (a : α)
-    (reach : ∀ q t : Q,∃ w : List α,M.evalFrom q w=t)
-    (big : 7≤r) (e : Fin r→Q) (c : Q→Fin r) (ei : Function.Injective e)
-    (onto : Function.Surjective c) (entry : ∀ q,M.step q a=e (c q))
-    (v : List α) (bad : ¬Function.Injective (ret M e c v))
-    (earlier : ∀ u : List α,u.length<v.length → Function.Injective (ret M e c u))
-    (j l m A C : ℕ) (jm : j ≤ m) (lm : l ≤ m) (before : m<v.length)
-    (third : Fintype.card Q<r+3*l) (room : Fintype.card Q<r+2*m+j)
-    (first : m+1+(l+1)+(v.length+1)≤A) (cheap : 2*(j+1)+(v.length+1)≤A)
-    (solo : Fintype.card Q-(m+(r-2))+1+2*(j+1)+(v.length+1)≤C)
-    (both : Fintype.card Q-(m+(r-1))+1+2*(j+1)+
-      (Fintype.card Q-(r-1)+1+1+(v.length+1))≤C) :
-    Turn M e (r-1) A ∨ Turn M e (r-2) C := by
-  classical
-  have perm (u : List α) (ul : u.length ≤ m) :=earlier u (by omega)
-  by_cases miss : Trans M e c m
-  · have two:=thirds M reach e c l m lm (by simpa using third) (fun u hu=>perm u (by omega))
-    have turn:=(turns M a e c entry (by simp;omega) l m lm perm miss two v bad).1
-    rw [Fintype.card_fin] at turn
-    exact Or.inl (loosen turn first)
-  let s:=ret M e c v
-  let h:=v++[a]
-  have gate (i : Fin r) : M.evalFrom (e i) h=e (s i):=by simp [h,s,ret,row,DFA.evalFrom_of_append,entry]
-  have hl : h.length=v.length+1:=by simp [h]
-  have coll : ∃ x y : (Fin r),x≠y ∧ s x=s y:=by
-    by_contra! no
-    exact bad (fun i j eq => by by_contra ne;exact no _ _ ne eq)
-  obtain ⟨x,y,ne,hit⟩:=coll
-  let F : Finset (Fin r):={x,y}
-  have fc : F.card=2:=card_pair ne
-  let D:=action M e c j
-  have ip (b : Letter α j) : Function.Injective (fun i => D.step i b):=perm _ (b.property.trans jm)
-  by_cases out : ∀ i : (Fin r),∃ w : List (Letter α j),w.length≤2 ∧ D.evalFrom i w∉F
-  · left
-    have avoid (H : Finset (Fin r)) (hc : H.card=Fintype.card (Fin r)-(r-1)) :
-        ∃ w : List (Letter α j),cost fee w≤2*(j+1) ∧ Disjoint (H.image (fun i => D.evalFrom i w)) F:=by
-      obtain ⟨i,rfl⟩:=card_eq_one.mp (show H.card=1 by rw [Fintype.card_fin] at hc;omega)
-      obtain ⟨w,wl,d⟩:=out i
-      have lim (t : List (Letter α j)) : cost fee t≤t.length*(j+1):=by
-        induction t with
-        | nil => simp
-        | cons b t ih =>
-          simp only [cost_cons,fee,List.length_cons,Nat.succ_mul]
-          have :=b.property
-          omega
-      exact ⟨w,(lim w).trans (Nat.mul_le_mul_right _ wl),by simpa using d⟩
-    have step:=fromAvoid M e D fee ip (realize M a e c entry j) h s gate x y ne hit (r-1) (2*(j+1)) avoid
-    exact loosen step (by omega)
-  · right
-    push Not at out
-    obtain ⟨i,stay⟩:=out
-    obtain ⟨U,un,uf,su⟩:=trapped D F fc i stay
-    have proper : U≠univ:=by
-      intro eq;have b:=card_le_card uf;rw [eq,card_univ,Fintype.card_fin] at b;omega
-    obtain ⟨_,rich,only⟩:=inherit M reach e c ei onto j m jm
-      (by simpa using room) perm miss U un proper su
-    have back:=oneMissing big M hs a e c onto entry h s gate bad
-    exact twoMissing big M a reach e c ei entry j m (fun u ul => perm u (by omega)) h s gate x y ne hit
-      U un uf su rich only _ back C (by omega) (by omega)
-end LongReturns.NearWindow
-
 namespace LongReturns.CommonCore
 open Finset ChromaticFive
 variable {I : Type*} [DecidableEq I]
+theorem hajnal (R : I → I → Prop) (k : ℕ)
+    (cap : ∀ X : Finset I,Independent R X → X.card≤k)
+    (F : Finset (Finset I)) (non : F.Nonempty)
+    (good : ∀ X∈F,X.card=k ∧ Independent R X) :
+    ∃ C U : Finset I, (∀ i,i∈C ↔ ∀ X∈F,i∈X) ∧
+      (∀ i,i∈U ↔ ∃ X∈F,i∈X) ∧ 2*k≤C.card+U.card := by
+  classical
+  induction F using Finset.induction_on with
+  | empty => exact (not_nonempty_empty non).elim
+  | @insert X F fresh ih =>
+    obtain ⟨size,ind⟩ := good X (mem_insert_self _ _)
+    by_cases prev : F.Nonempty
+    swap
+    · have eq : F=∅ := not_nonempty_iff_eq_empty.mp prev
+      subst F
+      exact ⟨X,X,by simp,by simp,by omega⟩
+    have older (Y) (hY : Y∈F) := good Y (mem_insert_of_mem hY)
+    obtain ⟨C,U,all,someIn,large⟩ := ih prev older
+    have sub : C⊆U := by
+      obtain ⟨Y,hY⟩ := prev
+      exact fun i hi => (someIn i).mpr ⟨Y,hY,(all i).mp hi Y hY⟩
+    have mixed : Independent R (C ∪ (X ∩ U)) := by
+      intro i hi j hj ne
+      have inside : C ∪ (X ∩ U) ⊆ U := union_subset sub inter_subset_right
+      rcases mem_union.mp hi with ci|xi
+      · obtain ⟨Y,hY,yj⟩ := (someIn j).mp (inside hj)
+        exact (older Y hY).2 i ((all i).mp ci Y hY) j yj ne
+      rcases mem_union.mp hj with cj|xj
+      · obtain ⟨Y,hY,yi⟩ := (someIn i).mp (mem_inter.mp xi).2
+        exact (older Y hY).2 i yi j ((all j).mp cj Y hY) ne
+      exact ind i (mem_inter.mp xi).1 j (mem_inter.mp xj).1 ne
+    have upper := cap _ mixed
+    have same : C ∩ (X ∩ U)=C ∩ X := by
+      ext i
+      simp only [mem_inter]
+      exact ⟨fun h => ⟨h.1,h.2.1⟩,fun h => ⟨h.1,h.2,sub h.1⟩⟩
+    have left := card_union_add_card_inter C (X ∩ U)
+    rw [same] at left
+    have right := card_union_add_card_inter X U
+    refine ⟨C ∩ X,X ∪ U,?_,?_,by omega⟩
+    · intro i
+      simp only [mem_inter,all,forall_mem_insert,and_comm]
+    · intro i
+      simp only [mem_union,someIn,exists_mem_insert]
+
 end LongReturns.CommonCore
 
 namespace LongReturns.OddCycle
@@ -3682,31 +3603,6 @@ theorem ten (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 10≤Fintype.card Q)
   exact pay M hs e c u entry _ (pull M e _ _ (globalStep M 8 _ E (by decide) (eightPaint M B C D t p s) r))
 end LongReturns.OddCycle
 
-namespace LongReturns.OddPrices
-open Finset ChromaticFive LowWord.Reuse
-open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
-variable {α Q : Type} [Fintype Q] [DecidableEq Q]
-end LongReturns.OddPrices
-
-namespace LongReturns.SplitWindow
-open Finset
-end LongReturns.SplitWindow
-
-namespace LongReturns.SplitWindow
-open Finset CommonCore OrbitWindow SaturatedRows WeightedBallGrowth
-variable {α Q : Type}
-end LongReturns.SplitWindow
-
-namespace LongReturns.GenericHoles
-open Finset WeightedBallGrowth
-variable {γ I : Type*} [Fintype I] [DecidableEq I]
-end LongReturns.GenericHoles
-
-namespace LongReturns.Window54
-open Finset OrbitWindow WeightedBallGrowth SaturatedRows ChromaticFive SplitWindow
-variable {α Q I : Type} [Fintype I] [DecidableEq I]
-end LongReturns.Window54
-
 namespace LongReturns.Window54
 open Finset
 variable {α Q : Type} [Fintype Q] [DecidableEq Q]
@@ -3719,57 +3615,6 @@ theorem line (q n : ℕ) (lo : 2≤q) (ge : q≤n) :
   have e : n-1=q-1+(n-q) := by omega
   rw [e]
   nlinarith
-
-theorem liftRank (M : DFA α Q) (hs : M.IsSynchronizing)
-    (a : α) (r q F : ℕ)
-    (rank : (univ.image (fun x => M.step x a)).card≤r) (ge : q≤Fintype.card Q)
-    (lo : 2≤q) (rf : r≤F) (fq : F+2≤q) (tiny : 2^(r-2)+1≤(F-r)*q)
-    (hard : ∀ {I : Type} [Fintype I] [DecidableEq I] (D : DFA α I), D.IsSynchronizing →
-      (univ.image (fun x => D.step x a)).card=r →
-      (∀ x y,∃ w : List α,D.evalFrom x w=y) → r≤Fintype.card I →
-      ∃ w : List α,D.IsSynchronizingWord w ∧ w.length≤cap q (Fintype.card I))
-    (small : ∀ {I : Type} [Fintype I] [DecidableEq I] (D : DFA α I), D.IsSynchronizing →
-      (univ.image (fun x => D.step x a)).card≤r-1 → r-1≤Fintype.card I →
-      ∃ w : List α,D.IsSynchronizingWord w ∧ w.length≤F*Fintype.card I) :
-    ∃ w : List α,M.IsSynchronizingWord w ∧ w.length≤(Fintype.card Q-1)^2 := by
-  let n:=Fintype.card Q
-  have gn : q≤n := ge
-  have bound : F*n≤(n-1)^2 := by
-    have u:=Nat.mul_le_mul_right n (show F≤n-2 by omega)
-    obtain ⟨b,eq⟩:=Nat.exists_eq_add_of_le (show 2≤n by omega)
-    rw [eq,show 2+b-2=b by omega] at u
-    rw [eq,show 2+b-1=b+1 by omega]
-    nlinarith
-  refine RankSplice.assemble M hs a r n rfl rank (cap q) (fun m => F*m) _ hard small
-    (by simp [cap,not_lt.mpr gn,n]) bound ?_ ?_ ?_
-  · intro m lt _
-    unfold cap
-    split
-    · have top:=Nat.pow_le_pow_left (show q-1≤n-1 by omega) 2
-      have one:=Nat.pow_le_pow_left (show 1≤q-1 by omega) 2
-      change _≤(n-1)^2
-      omega
-    · exact Nat.pow_lt_pow_left (show m-1<n-1 by omega) (by decide : 2≠0)
-  · intro m lt _
-    have ne : r≠F := by
-      intro eq
-      rw [eq,Nat.sub_self,zero_mul] at tiny
-      exact Nat.not_succ_le_zero _ tiny
-    have h:=Nat.mul_le_mul_right (n-m) (show r+1≤F by omega)
-    have eq : F*n=F*m+F*(n-m) := by rw [←Nat.mul_add,Nat.add_sub_of_le lt.le]
-    rw [Nat.add_mul,one_mul] at h
-    change _≤(n-1)^2
-    omega
-  · have h:=tiny.trans (Nat.mul_le_mul_left (F-r) gn)
-    have z:=Nat.add_le_add_right h (r*n)
-    rw [←Nat.add_mul,Nat.sub_add_cancel rf] at z
-    exact z.trans bound
-end LongReturns.Window54
-
-namespace LongReturns.Window54
-open Finset OrbitWindow WeightedBallGrowth SaturatedRows ChromaticFive LowWord.Reuse
-open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
-variable {α Q : Type} [Fintype Q] [DecidableEq Q]
 end LongReturns.Window54
 
 namespace LongReturns.Window54
@@ -3781,44 +3626,6 @@ def freeBill (n d K L : ℕ) := bill n d (2*L) (min (K+4*L) (toll K L)) (n-2)
 def closedBill (n d K L : ℕ) := bill n d (K+L) (toll K L) (min (n-2) (4*L))
 end LongReturns.Window54
 
-namespace LongReturns.NearWindow
-open Finset WeightedBallGrowth SaturatedRows OrbitWindow SplitWindow ChromaticFive LowWord.Reuse
-variable {α Q : Type} [Fintype Q] [DecidableEq Q]
-end LongReturns.NearWindow
-
-namespace LongReturns.Window54
-open Finset OrbitWindow SaturatedRows
-variable {α Q : Type} [Fintype Q] [DecidableEq Q]
-end LongReturns.Window54
-
-namespace LongReturns.Window54
-open Finset OrbitWindow SaturatedRows
-variable {α Q : Type} [Fintype Q] [DecidableEq Q]
-end LongReturns.Window54
-
-namespace LongReturns.Window54
-open Finset OrbitWindow ChromaticFive SaturatedRows LowWord.Reuse
-open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
-variable {α Q : Type} [Fintype Q] [DecidableEq Q]
-end LongReturns.Window54
-
-namespace LongReturns.Window54
-open Finset WeightedBallGrowth ChromaticFive SplitWindow OrbitWindow SaturatedRows
-open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
-variable {α Q : Type} [Fintype Q] [DecidableEq Q]
-end LongReturns.Window54
-
-namespace LongReturns.Window54
-open Finset OrbitWindow SaturatedRows
-variable {α Q : Type} [Fintype Q] [DecidableEq Q]
-end LongReturns.Window54
-
-namespace LongReturns.OrbitWindow
-open Finset SaturatedRows ChromaticFive LowWord.Reuse
-variable {α Q : Type} [Fintype Q] [DecidableEq Q]
-open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
-end LongReturns.OrbitWindow
-
 namespace LongReturns.OrbitWindow
 open Finset SaturatedRows ChromaticFive LowWord.Reuse Window54
 open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
@@ -3828,40 +3635,6 @@ def adjustment (n r K L A W J : ℕ) :=
   (A=2*L ∧ W=min (K+4*L) (toll K L) ∧ J=n-(r-6)) ∨
   (A=K+L ∧ W=toll K L ∧ J=min (n-(r-6)) (4*L))
 end LongReturns.OrbitWindow
-
-namespace LongReturns.OrbitWindow
-open Finset SaturatedRows ChromaticFive LowWord.Reuse
-variable {α Q : Type} [Fintype Q] [DecidableEq Q]
-open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
-end LongReturns.OrbitWindow
-
-namespace LongReturns.Window54
-open Finset ChromaticFive LowWord.Reuse OrbitWindow SaturatedRows NearWindow
-open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
-variable {α Q : Type} [Fintype Q] [DecidableEq Q]
-end LongReturns.Window54
-
-namespace LongReturns.Window54
-open Finset OrbitWindow SaturatedRows
-variable {α Q : Type} [Fintype Q] [DecidableEq Q]
-end LongReturns.Window54
-
-namespace LongReturns.NearWindow
-open Finset WeightedBallGrowth SaturatedRows OrbitWindow SplitWindow ChromaticFive LowWord.Reuse
-open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
-variable {α Q : Type} [Fintype Q] [DecidableEq Q]
-end LongReturns.NearWindow
-
-namespace LongReturns.NearWindow
-open Finset WeightedBallGrowth SaturatedRows OrbitWindow SplitWindow ChromaticFive LowWord.Reuse
-open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
-variable {α Q : Type} [Fintype Q] [DecidableEq Q]
-end LongReturns.NearWindow
-
-namespace LongReturns.Window54
-open Finset OrbitWindow SaturatedRows
-variable {α Q : Type} [Fintype Q] [DecidableEq Q]
-end LongReturns.Window54
 
 namespace LongReturns.OrbitWindow
 open Finset SaturatedRows ChromaticFive LowWord.Reuse
@@ -4133,30 +3906,12 @@ theorem smallSide (M : DFA α Q) (e : I→Q) (c : Q→I) (k : ℕ)
 variable [DecidableEq Q]
 end LongReturns.SplitEleven
 
-namespace LongReturns.SplitEleven
-open Finset SaturatedRows ChromaticFive LowWord.Reuse OrbitWindow
-
-open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
-variable {α Q : Type} [Fintype Q] [DecidableEq Q]
-end LongReturns.SplitEleven
-
-namespace LongReturns.Window54
-open Finset OrbitWindow SaturatedRows
-variable {α Q : Type} [Fintype Q] [DecidableEq Q]
-end LongReturns.Window54
-
 namespace LongReturns.CrossTen
 open Finset CommonCore OrbitWindow SaturatedRows WeightedBallGrowth SplitWindow ChromaticFive
 variable {α Q : Type}
 abbrev J := Fin 10
 variable [Fintype Q]
 
-end LongReturns.CrossTen
-
-namespace LongReturns.CrossTen
-open Finset WeightedBallGrowth SaturatedRows OrbitWindow SplitWindow ChromaticFive LowWord.Reuse NearWindow Window54
-open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
-variable {α Q : Type} [Fintype Q] [DecidableEq Q]
 end LongReturns.CrossTen
 
 namespace LongReturns.OddCycle
@@ -4189,14 +3944,6 @@ namespace LongReturns.PrimeCycle
 
 def Adj (i j : Fin 11) : Prop :=
   (i.val+1)%11=j.val ∨ (j.val+1)%11=i.val
-end LongReturns.PrimeCycle
-
-namespace LongReturns.PrimeCycle
-open Fin.CommRing
-end LongReturns.PrimeCycle
-
-namespace LongReturns.PrimeCycle
-open Finset
 end LongReturns.PrimeCycle
 
 namespace LongReturns.TightOdd
@@ -4337,109 +4084,6 @@ theorem tightOrbit (M : DFA α Q) (reach : ∀ x y : Q,∃ w : List α,M.evalFro
       (ssubset_of_subset_of_ne sub ne) proper inv short cap
   exact (mem_filter.mp (show j∈X by rw [eq];exact hj)).2
 
-theorem threeTight (M : DFA α Q) (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
-    (e : I → Q) (c : Q → I) (ei : Function.Injective e) (onto : Function.Surjective c)
-    (l k : ℕ) (lk : l≤k) (size : Fintype.card Q<Fintype.card I+3*k+l)
-    (perm : ∀ u : List α,u.length≤k → Function.Injective (ret M e c u))
-    (X Y : Finset I) (xn : X.Nonempty) (xy : X⊂Y) (yp : Y≠univ)
-    (xi : Invar M e c k X) (yi : Invar M e c k Y) :
-    ∀ U : Finset I, U=X ∨ U=Y\X ∨ U=Yᶜ →
-      U.Nonempty ∧ U≠univ ∧ Invar M e c l U ∧
-      ∀ i∈U,∀ j∈U,∃ w : List (Letter α l), (action M e c l).evalFrom i w=j := by
-  classical
-  have sub := xy.le
-  have yn := xn.mono sub
-  have xp : X≠univ := fun eq => yp (eq_univ_of_forall (fun i => sub (eq ▸ mem_univ i)))
-  have dn : (Y\X).Nonempty := sdiff_nonempty.mpr xy.2
-  have dp : Y\X≠univ := fun eq =>
-    yp (eq_univ_of_forall (fun i => sdiff_subset (show i∈Y\X from eq ▸ mem_univ i)))
-  have zn : Yᶜ.Nonempty := by
-    by_contra! h
-    apply yp
-    simpa using congrArg (fun T : Finset I => Tᶜ) h
-  have zp : Yᶜ≠univ := by
-    obtain ⟨i,hi⟩ := yn
-    exact fun h => mem_compl.mp (show i∈Yᶜ by rw [h];exact mem_univ _) hi
-  have di : Invar M e c k (Y\X) := by intro w wl i;simp only [mem_sdiff,yi w wl i,xi w wl i]
-  have zi : Invar M e c k Yᶜ := by intro w wl i;simp only [mem_compl,yi w wl i]
-  have a := grow M reach e c ei onto X xn xp k xi
-  have b := grow M reach e c ei onto (Y\X) dn dp k di
-  have d := grow M reach e c ei onto Yᶜ zn zp k zi
-  have ps : pool c X⊆pool c Y := by
-    intro q h
-    exact mem_filter.mpr ⟨mem_univ _,sub (mem_filter.mp h).2⟩
-  have ds : pool c (Y\X)=pool c Y\pool c X := by ext q;simp [pool]
-  have zs : pool c Yᶜ=(pool c Y)ᶜ := by ext q;simp [pool]
-  have dc : (Y\X).card=Y.card-X.card := card_sdiff_of_subset sub
-  have pc : (pool c (Y\X)).card=(pool c Y).card-(pool c X).card :=
-    ds ▸ card_sdiff_of_subset ps
-  have zc := card_compl Y
-  have qc : (pool c Yᶜ).card=Fintype.card Q-(pool c Y).card := by rw [zs,card_compl]
-  have nx:=card_le_card sub
-  have ny:=Y.card_le_univ
-  have px:=card_le_card ps
-  have py:=(pool c Y).card_le_univ
-  have take (U : Finset I) (un : U.Nonempty) (up : U≠univ) (ui : Invar M e c k U)
-      (cap : (pool c U).card < U.card+k+l) :
-      U.Nonempty ∧ U≠univ ∧ Invar M e c l U ∧
-      ∀ i∈U,∀ j∈U,∃ w : List (Letter α l), (action M e c l).evalFrom i w=j :=
-    ⟨un,up,fun w h => ui w (h.trans lk),tightOrbit M reach e c ei onto l k lk perm U up ui cap⟩
-  rintro U (rfl|rfl|rfl)
-  · exact take _ xn xp xi (by omega)
-  · exact take _ dn dp di (by omega)
-  · exact take _ zn zp zi (by omega)
-end LongReturns.Window55
-
-namespace LongReturns.SplitEleven
-open Finset SaturatedRows ChromaticFive LowWord.Reuse OrbitWindow
-open SplitWindow (inc)
-open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
-variable {α Q : Type} [Fintype Q] [DecidableEq Q]
-theorem quoteTwo (M : DFA α Q) (hs : M.IsSynchronizing)
-    (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
-    (a : α) (e : I → Q) (c : Q → I) (ei : Function.Injective e) (onto : Function.Surjective c)
-    (entry : ∀ q,M.step q a=e (c q))
-    (k : ℕ) (perm : ∀ u : List α,u.length≤k → Function.Injective (ret M e c u))
-    (miss : ¬Trans M e c k) (chain : Two M e c k k)
-    (x : List α) (rx : (univ.image (fun q => M.evalFrom q x)).card≤10) (ge : 11≤Fintype.card Q)
-    (B C D E F : ℕ) (p3 : PairIn M 3 B) (p5 : PairIn M 5 C)
-    (p4 : PairIn M 4 D) (p7 : PairIn M 7 E) (p9 : PairIn M 9 F)
-    (cross : D+29*(k+1)≤B+C) (room : D+Fintype.card Q+E+F+x.length≤B+1) :
-    PairIn M 2 (B+C+Fintype.card Q) := by
-  obtain ⟨U,pos,neg,small,st⟩:=smallSide M e c k perm miss
-  by_cases hit : Cross M e D U
-  · have across:=fill M a e c entry k perm chain U pos neg st _ hit
-    have ub : U.card*Uᶜ.card-1≤29 := by
-      rw [card_compl,Fintype.card_fin]
-      interval_cases hU : U.card <;> decide
-    have paint:=OddCycle.pull M e _ _ (OddCycle.sixPaint M B C p3 p5)
-    obtain ⟨col,ok⟩:=paint U (by omega)
-    let X:=U.filter (fun i => col i=0)
-    have sub : X⊆U:=filter_subset _ _
-    apply pairSign M hs reach a e c onto entry (B+C) U pos X sub
-    · intro i hi j hj
-      exact ok i (sub hi) j (sub hj) ((mem_filter.mp hi).2.trans (mem_filter.mp hj).2.symm)
-    · intro i hi j hj
-      obtain ⟨a,b⟩:=mem_sdiff.mp hi
-      obtain ⟨c,d⟩:=mem_sdiff.mp hj
-      have ni : col i≠0:=fun eq => b (mem_filter.mpr ⟨a,eq⟩)
-      have nj : col j≠0:=fun eq => d (mem_filter.mpr ⟨c,eq⟩)
-      exact ok i a j c (by omega)
-    · intro i hi j hj
-      exact inc (across i hi j hj) ((Nat.add_le_add_left (Nat.mul_le_mul_right (k+1) ub) D).trans cross)
-  have better : PairIn M 3 (D+Fintype.card Q) := by
-    rcases oneSide M e ei D p4 U hit with left|right
-    · exact threeCost M hs reach a e c ei onto entry D p4 U pos left hit
-    have no : ¬Cross M e D Uᶜ := by
-      rintro ⟨u,hu,v,hv,h⟩
-      exact hit ⟨v,by simpa using hv,u,hu,h.symm⟩
-    exact threeCost M hs reach a e c ei onto entry D p4 Uᶜ neg right no
-  exact SplitWindow.relax (OddCycle.ten M hs (by omega) x rx _ _ _ _ better p5 p7 p9) (by omega)
-end LongReturns.SplitEleven
-
-namespace LongReturns.Window55
-open Finset SaturatedRows OrbitWindow SplitWindow ChromaticFive
-variable {α Q : Type} [Fintype Q] [DecidableEq Q]
 end LongReturns.Window55
 
 namespace LongReturns.Window55
@@ -4452,71 +4096,6 @@ def Blocked (M : DFA α Q) (e : I→Q) (R : ℕ) (i j : I) := ¬Cheap M R (e i) 
 omit [Fintype Q] [DecidableEq Q] in
 theorem Blocked.rev {M : DFA α Q} {e : I→Q} {R : ℕ} {i j : I}
     (h : Blocked M e R i j) : Blocked M e R j i := fun q => h q.symm
-
-omit [Fintype Q] [DecidableEq Q] in
-theorem Blocked.down {M : DFA α Q} {e : I→Q} {R S : ℕ} {i j : I}
-    (h : Blocked M e R i j) (sl : S≤R) : Blocked M e S i j := fun q => h (inc q sl)
-
-omit [Fintype Q] [DecidableEq Q] in
-theorem fourWalk {M : DFA α Q} {e : I→Q} {R : ℕ} (paint : OddCycle.Paint M e 6 R)
-    {i j k m n : I} (a : Blocked M e R i j) (b : Blocked M e R j k)
-    (c : Blocked M e R k m) (d : Blocked M e R m n) : Cheap M R (e i) (e n) := by
-  let X : Finset I := {i,j,k,m,n}
-  have xc : X.card≤6 := by
-    have h₁:=card_insert_le i ({j,k,m,n} : Finset I)
-    have h₂:=card_insert_le j ({k,m,n} : Finset I)
-    have h₃:=card_insert_le k ({m,n} : Finset I)
-    have h₄:=card_insert_le m ({n} : Finset I)
-    rw [card_singleton] at h₄
-    unfold X;omega
-  obtain ⟨col,ok⟩:=paint X xc
-  have ab : col i≠col j:=fun eq => a (ok i (by simp [X]) j (by simp [X]) eq)
-  have bc : col j≠col k:=fun eq => b (ok j (by simp [X]) k (by simp [X]) eq)
-  have cd : col k≠col m:=fun eq => c (ok k (by simp [X]) m (by simp [X]) eq)
-  have de : col m≠col n:=fun eq => d (ok m (by simp [X]) n (by simp [X]) eq)
-  exact ok i (by simp [X]) n (by simp [X]) (by omega)
-
-omit [Fintype Q] [DecidableEq Q] in
-theorem twoWalk {M : DFA α Q} {e : I→Q} {R : ℕ} (paint : OddCycle.Paint M e 6 R)
-    {i j k : I} (a : Blocked M e R i j) (b : Blocked M e R j k) :
-    Cheap M R (e i) (e k) := fourWalk paint a a.rev a b
-
-omit [DecidableEq Q] in
-theorem crossCut (M : DFA α Q) (hs : M.IsSynchronizing)
-    (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
-    (a : α) (e : I → Q) (c : Q → I) (onto : Function.Surjective c)
-    (entry : ∀ q,M.step q a=e (c q)) (R T : ℕ) (rt : R≤T) (paint : OddCycle.Paint M e 6 R)
-    (fail : ¬PairIn M 2 (T+Fintype.card Q))
-    (A : Finset I) (pos : A.Nonempty) (proper : A≠univ) :
-    ∃ x∈A, ∃ y∉A, Blocked M e T x y := by
-  have step (U : Finset I) (un : U.Nonempty) (small : U.card≤6)
-      (across : ∀ x∈U,∀ y∈Uᶜ,Cheap M T (e x) (e y)) : False := by
-    obtain ⟨col,ok⟩:=paint U small
-    let X:=U.filter (fun i => col i=0)
-    have sub : X⊆U:=filter_subset _ _
-    apply fail
-    apply pairSign M hs reach a e c onto entry T U un X sub _ _ across
-    · intro i hi j hj
-      exact inc (ok i (sub hi) j (sub hj) ((mem_filter.mp hi).2.trans (mem_filter.mp hj).2.symm)) rt
-    · intro i hi j hj
-      obtain ⟨a,b⟩:=mem_sdiff.mp hi
-      obtain ⟨c,d⟩:=mem_sdiff.mp hj
-      have ni : col i≠0:=fun eq => b (mem_filter.mpr ⟨a,eq⟩)
-      have nj : col j≠0:=fun eq => d (mem_filter.mpr ⟨c,eq⟩)
-      exact inc (ok i a j c (by omega)) rt
-  by_contra! none
-  have all (x : I) (hx : x∈A) (y : I) (hy : y∉A) : Cheap M T (e x) (e y) := by
-    by_contra no
-    exact none x hx y hy no
-  by_cases small : A.card≤6
-  · exact step A pos small (fun x hx y hy => all x hx y (mem_compl.mp hy))
-  have pos' : Aᶜ.Nonempty := by
-    by_contra! h
-    apply proper
-    simpa using congrArg (fun U : Finset I => Uᶜ) h
-  exact step Aᶜ pos' (by rw [card_compl,Fintype.card_fin];omega)
-    (fun x hx y hy => (all y (by simpa using hy) x (mem_compl.mp hx)).symm)
-
 omit [DecidableEq Q] in
 theorem finishCut (M : DFA α Q) (hs : M.IsSynchronizing)
     (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
@@ -4529,60 +4108,6 @@ theorem finishCut (M : DFA α Q) (hs : M.IsSynchronizing)
   · exact fun i hi j hj => y i (mem_sdiff.mp hi).2 j (mem_sdiff.mp hj).2
   · intro i hi j hj
     exact (mem_compl.mp hj (mem_univ _)).elim
-
-omit [Fintype Q] [DecidableEq Q] in
-theorem directCliques {M : DFA α Q} {e : I→Q} {R : ℕ} (paint : OddCycle.Paint M e 6 R)
-    (A B C : Finset I) (b : B.Nonempty) (cover : ∀ i,i∈A ∨ i∈B ∨ i∈C)
-    (ab : ∀ i∈A, ∀ j∈B, Blocked M e R i j)
-    (ca : ∀ z∈C, ∃ i∈A, Blocked M e R z i)
-    (a : A.Nonempty) :
-    Clique M e R A ∧ ∀ i∉A, ∀ j∉A, Cheap M R (e i) (e j) := by
-  obtain ⟨x,hx⟩:=a
-  obtain ⟨y,hy⟩:=b
-  have near (i : I) (hi : i∉A) : ∃ j∈A, Blocked M e R i j := by
-    rcases cover i with h|h|h
-    · exact (hi h).elim
-    · exact ⟨x,hx,(ab x hx i h).rev⟩
-    · exact ca i h
-  refine ⟨fun i hi j hj => twoWalk paint (ab i hi y hy) (ab j hj y hy).rev,?_⟩
-  intro i hi j hj
-  obtain ⟨p,hp,u⟩:=near i hi
-  obtain ⟨q,hq,v⟩:=near j hj
-  exact fourWalk paint u (ab p hp y hy) (ab q hq y hy).rev v.rev
-
-omit [Fintype Q] [DecidableEq Q] in
-theorem indirectCliques {M : DFA α Q} {e : I→Q} {R T : ℕ} (rt : R≤T)
-    (paint : OddCycle.Paint M e 6 R)
-    (A B C : Finset I) (a : A.Nonempty) (b : B.Nonempty) (cover : ∀ i,i∈A ∨ i∈B ∨ i∈C)
-    (ab : ∀ i∈A, ∀ j∈B, ∃ z, Blocked M e R i z ∧ Blocked M e R z j)
-    (ca : ∀ z∈C, ∃ i∈A, Blocked M e R z i)
-    (cb : ∀ z∈C, ∃ i∈B, Blocked M e R z i)
-    (cheap : ∀ i∈A, ∀ j∈B, Cheap M T (e i) (e j)) :
-    Clique M e T C ∧ ∀ i∉C, ∀ j∉C, Cheap M T (e i) (e j) := by
-  obtain ⟨x,hx⟩:=a
-  obtain ⟨y,hy⟩:=b
-  constructor
-  · intro i hi j hj
-    obtain ⟨p,hp,u⟩:=ca i hi
-    obtain ⟨q,hq,v⟩:=cb j hj
-    obtain ⟨z,e₁,e₂⟩:=ab p hp q hq
-    exact inc (fourWalk paint u e₁ e₂ v.rev) rt
-  intro i hi j hj
-  have parts (i : I) (hi : i∉C) : i∈A ∨ i∈B := by
-    rcases cover i with h|h|h
-    · exact Or.inl h
-    · exact Or.inr h
-    · exact (hi h).elim
-  rcases parts i hi with u|u <;> rcases parts j hj with v|v
-  · obtain ⟨m,e₁,e₂⟩:=ab i u y hy
-    obtain ⟨n,e₃,e₄⟩:=ab j v y hy
-    exact inc (fourWalk paint e₁ e₂ e₄.rev e₃.rev) rt
-  · exact cheap i u j v
-  · exact (cheap j v i u).symm
-  · obtain ⟨m,e₁,e₂⟩:=ab x hx i u
-    obtain ⟨n,e₃,e₄⟩:=ab x hx j v
-    exact inc (fourWalk paint e₂.rev e₁.rev e₃ e₄) rt
-
 end LongReturns.Window55
 
 namespace LongReturns.Window55
@@ -4591,55 +4116,6 @@ variable {α Q : Type} [Fintype Q] [DecidableEq Q]
 
 def Cell (M : DFA α Q) (e : Fin 11 → Q) (c : Q → Fin 11) (l : ℕ) (U : Finset (Fin 11)) :=
   U.Nonempty ∧ U≠univ ∧ Invar M e c l U ∧ ∀ i∈U,∀ j∈U,∃ w : List (Letter α l), (action M e c l).evalFrom i w=j
-
-private theorem small (x y z : ℕ) (xp : 0<x) (yp : 0<y) (zp : 0<z) (total : x+y+z=11) :
-    (Nat.Coprime x y ∧ x*y+z≤18) ∨ (Nat.Coprime x z ∧ x*z+y≤18) ∨ (Nat.Coprime y z ∧ y*z+x≤18) := by
-  have t : ∀ i j : Fin 11, let a:=i.val;let b:=j.val;let c:=11-a-b
-          0<a → 0<b → 0<c →
-          (Nat.Coprime a b ∧ a*b+c≤18) ∨ (Nat.Coprime a c ∧ a*c+b≤18) ∨
-          (Nat.Coprime b c ∧ b*c+a≤18) := by decide
-  have h:=t ⟨x,by omega⟩ ⟨y,by omega⟩
-  dsimp only at h
-  rw [show 11-x-y=z by omega] at h
-  exact h xp yp zp
-
-omit [Fintype Q] [DecidableEq Q] in
-theorem threeCellsOfPartition (M : DFA α Q) (e : Fin 11 → Q) (c : Q → Fin 11) (l : ℕ)
-    (X Y : Finset (Fin 11)) (sub : X⊂Y)
-    (cells : ∀ U : Finset (Fin 11), U=X ∨ U=Y\X ∨ U=Yᶜ → Cell M e c l U) :
-    ∃ A B C : Finset (Fin 11), Cell M e c l A ∧ Cell M e c l B ∧ Cell M e c l C ∧
-      (∀ i,i∈A ∨ i∈B ∨ i∈C) ∧ Nat.Coprime A.card B.card ∧ A.card*B.card+C.card≤18 := by
-  have a:=cells X (Or.inl rfl)
-  have b:=cells (Y\X) (Or.inr (Or.inl rfl))
-  have d:=cells Yᶜ (Or.inr (Or.inr rfl))
-  have all (i : Fin 11) : i∈X ∨ i∈Y\X ∨ i∈Yᶜ := by
-    simp only [mem_sdiff,mem_compl]
-    tauto
-  have total : X.card+(Y\X).card+Yᶜ.card=11 := by
-    rw [card_sdiff_of_subset sub.le,card_compl,Fintype.card_fin]
-    have t:=card_le_card sub.le
-    have u:=Y.card_le_univ
-    rw [Fintype.card_fin] at u
-    omega
-  rcases small _ _ _ (card_pos.mpr a.1) (card_pos.mpr b.1) (card_pos.mpr d.1) total with h|h|h
-  · exact ⟨X,Y\X,Yᶜ,a,b,d,all,h⟩
-  · exact ⟨X,Yᶜ,Y\X,a,d,b,fun i => by have := all i;tauto,h⟩
-  · exact ⟨Y\X,Yᶜ,X,b,d,a,fun i => by have := all i;tauto,h⟩
-
-theorem threeCells (M : DFA α Q) (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
-    (e : Fin 11 → Q) (c : Q → Fin 11) (ei : Function.Injective e) (onto : Function.Surjective c)
-    (l k : ℕ) (lk : l≤k) (size : Fintype.card Q<11+3*k+l)
-    (perm : ∀ u : List α,u.length≤k → Function.Injective (ret M e c u))
-    (multi : ¬Two M e c k k) :
-    ∃ A B C : Finset (Fin 11), Cell M e c l A ∧ Cell M e c l B ∧ Cell M e c l C ∧
-      (∀ i,i∈A ∨ i∈B ∨ i∈C) ∧ Nat.Coprime A.card B.card ∧ A.card*B.card+C.card≤18 := by
-  unfold Two at multi
-  push Not at multi
-  obtain ⟨X,Y,xn,xy,yp,sx,sy,_⟩ := multi
-  have xi := OrbitWindow.reflect M e c k k le_rfl perm X sx
-  have yi := OrbitWindow.reflect M e c k k le_rfl perm Y sy
-  have tight:=threeTight M reach e c ei onto l k lk (by simpa using size) perm X Y xn xy yp xi yi
-  exact threeCellsOfPartition M e c l X Y xy tight
 end LongReturns.Window55
 
 namespace LongReturns.Window55
@@ -4671,42 +4147,6 @@ theorem pushHard {M : DFA α Q} {a : α} {e : I→Q} {c : Q→I}
     Blocked M e R ((action M e c l).evalFrom i w) ((action M e c l).evalFrom j w) :=
   fun cheap => h (inc (pullEdge M a e c entry l w R i j cheap)
     ((Nat.add_le_add_left (Nat.mul_le_mul_right (l+1) len) R).trans cost))
-
-omit [Fintype Q] [DecidableEq Q] in
-theorem spread {M : DFA α Q} {a : α} {e : I→Q} {c : Q→I}
-    (entry : ∀ q,M.step q a=e (c q)) {l R T : ℕ} {U V : Finset I}
-    (cu : Cell M e c l U) (cv : Cell M e c l V)
-    (cost : R+(U.card-1)*(l+1)≤T)
-    {x y : I} (hx : x∈U) (hy : y∈V) (h : Blocked M e T x y) :
-    ∀ i∈U, ∃ j∈V, Blocked M e R i j := by
-  intro i hi
-  let D:=action M e c l
-  obtain ⟨v,vh⟩:=cu.2.2.2 x hx i hi
-  obtain ⟨w,out,wl⟩:=LongReturns.short_exit D x (U.erase i)
-    ⟨v,by change (action M e c l).evalFrom x v∉U.erase i;rw [vh];exact notMem_erase _ _⟩
-  rw [card_erase_of_mem hi] at wl
-  have hit : (action M e c l).evalFrom x w=i := by
-    by_contra ne
-    exact out (mem_erase.mpr ⟨ne,cellWord cu x hx w⟩)
-  have hh:=pushHard entry cost wl h
-  rw [hit] at hh
-  exact ⟨_,cellWord cv y hy w,hh⟩
-end LongReturns.Window55
-
-namespace LongReturns.Window55
-open NearWindow SplitEleven
-open Finset SaturatedRows ChromaticFive LowWord.Reuse OrbitWindow
-
-open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
-variable {α Q : Type} [Fintype Q] [DecidableEq Q]
-end LongReturns.Window55
-
-namespace LongReturns.Window55
-open SplitEleven
-open Finset SaturatedRows ChromaticFive LowWord.Reuse OrbitWindow
-open SplitWindow (inc)
-open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
-variable {α Q : Type} [Fintype Q] [DecidableEq Q]
 end LongReturns.Window55
 
 namespace LongReturns.Window55
@@ -4745,29 +4185,6 @@ private def Found (M : DFA α Q) (e : Fin 11 → Q) (c : Q → Fin 11) (l : ℕ)
       Disjoint A B ∧ Disjoint A C ∧ Disjoint A D ∧ Disjoint B C ∧ Disjoint B D ∧ Disjoint C D
 end LongReturns.Window55
 
-namespace LongReturns.Window55
-open Finset OrbitWindow SaturatedRows ChromaticFive SplitEleven
-open SplitWindow (inc)
-variable {α Q : Type} [Fintype Q] [DecidableEq Q]
-end LongReturns.Window55
-
-namespace LongReturns.Window55
-open Finset SaturatedRows OrbitWindow ChromaticFive Window54 SplitEleven
-variable {α Q : Type} [Fintype Q] [DecidableEq Q]
-end LongReturns.Window55
-
-namespace LongReturns.PrimeOrder
-open TightOdd
-variable {p : ℕ} [NeZero p]
-open Fin.CommRing
-open Finset
-end LongReturns.PrimeOrder
-
-namespace LongReturns.Window55
-open Finset OddCycle TightOdd
-open Fin.CommRing
-end LongReturns.Window55
-
 namespace LongReturns.TightOdd
 open Finset
 variable {I : Type} [DecidableEq I]
@@ -4777,17 +4194,6 @@ def Bicolour (R : I→I→Prop) (U : Finset I) :=
 
 open scoped Classical in
 noncomputable def hood (R : I→I→Prop) (U : Finset I) (i : I) := U.filter (R i)
-end LongReturns.TightOdd
-
-namespace LongReturns.OrbitFee
-open Finset ChromaticFive SplitWindow
-variable {α Q I : Type} [Fintype Q]
-end LongReturns.OrbitFee
-
-namespace LongReturns.TightOdd
-open Finset OddCycle ChromaticFive
-variable {α Q I : Type} [Fintype I] [DecidableEq I]
-variable [Fintype Q] [DecidableEq Q]
 end LongReturns.TightOdd
 
 namespace LongReturns.AffinePrices
@@ -5051,19 +4457,6 @@ theorem lastPrices (M : DFA α Q) (hs : M.IsSynchronizing)
 end LongReturns.Window55
 
 namespace LongReturns.Window55
-open NearWindow SplitEleven
-open Finset SaturatedRows ChromaticFive LowWord.Reuse OrbitWindow
-
-open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
-variable {α Q : Type} [Fintype Q] [DecidableEq Q]
-end LongReturns.Window55
-
-namespace LongReturns.Window55
-open Finset OrbitWindow SaturatedRows ChromaticFive SplitEleven
-variable {α Q : Type}
-end LongReturns.Window55
-
-namespace LongReturns.Window55
 open Finset OrbitWindow SaturatedRows ChromaticFive SplitEleven
 variable {α Q : Type}
 
@@ -5082,42 +4475,6 @@ private def Found7 (M : DFA α Q) (e : I → Q) (c : Q → I) (l : ℕ)
       Cell M e c l D ∧ (∀ i,i∈A ∨ i∈B ∨ i∈C ∨ i∈D) ∧
       Costs7 A.card B.card C.card D.card ∧ (∃ i∈A,∃ j∈B,R i j) ∧
       Disjoint A C ∧ Disjoint B C
-end LongReturns.Window55
-
-namespace LongReturns.Window55
-open Finset OrbitWindow SaturatedRows ChromaticFive SplitEleven
-open scoped Classical
-variable {α Q : Type}
-theorem sumRows {M : DFA α Q} {e : I→Q} (R : ℕ) (U V : Finset I) :
-    ((U ×ˢ V).filter fun z => Blocked M e R z.1 z.2).card =
-      ∑ x∈U,(V.filter (Blocked M e R x)).card := by
-  rw [card_eq_sum_ones,sum_filter,sum_product]
-  apply sum_congr rfl
-  intro x _
-  rw [card_eq_sum_ones,sum_filter]
-end LongReturns.Window55
-
-namespace LongReturns.Window55
-open Finset OrbitWindow SaturatedRows ChromaticFive SplitEleven
-open scoped Classical
-variable {α Q : Type}
-end LongReturns.Window55
-
-namespace LongReturns.Window55
-open Finset OrbitWindow SaturatedRows ChromaticFive SplitEleven
-open scoped Classical
-variable {α Q : Type}
-end LongReturns.Window55
-
-namespace LongReturns.Window55
-open Finset OrbitWindow SaturatedRows ChromaticFive SplitEleven
-
-variable {α Q : Type} [Fintype Q] [DecidableEq Q]
-end LongReturns.Window55
-
-namespace LongReturns.Window55
-open Finset SaturatedRows OrbitWindow ChromaticFive Window54 SplitEleven
-variable {α Q : Type} [Fintype Q] [DecidableEq Q]
 end LongReturns.Window55
 
 namespace LongReturns.TightOdd
@@ -5259,11 +4616,6 @@ variable {α Q : Type} [Fintype Q] [DecidableEq Q]
 
 private abbrev Fits14 (a b c : ℕ) :=
   (Nat.Coprime a b ∧ a*b+c≤16) ∨ (a=3 ∧ b=5 ∧ c=3)
-end LongReturns.Window55
-
-namespace LongReturns.Window55
-open Finset SaturatedRows OrbitWindow ChromaticFive Window54 SplitEleven
-variable {α Q : Type} [Fintype Q] [DecidableEq Q]
 end LongReturns.Window55
 
 namespace LongReturns.Palette55
@@ -5667,12 +5019,6 @@ theorem rainbow (s : ∀ i j,R i j → R j i) (ge : 3≤g) (odd : g%2=1)
   split_ifs at d <;> omega
 
 end LongReturns.OddProjection
-
-namespace LongReturns.Projected55
-open Finset OddCycle Palette55 ChromaticFive
-open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
-variable {α Q : Type} [Fintype Q] [DecidableEq Q]
-end LongReturns.Projected55
 
 namespace LongReturns.CommonCore
 open Finset ChromaticFive
@@ -6982,6 +6328,52 @@ open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
 variable {α Q : Type} [Fintype Q] [DecidableEq Q]
 set_option maxHeartbeats 3600000 in
 set_option maxRecDepth 8192 in
+theorem tenExtraLongTwo (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 11≤Fintype.card Q)
+    (b u9 : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤10)
+    (r9 : (univ.image (fun q => M.evalFrom q u9)).card≤9) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+257≤36*b.length+19*u9.length+54*Fintype.card Q := by
+  have p9:=start M hs u9 9 (by decide) (by omega) r9
+  obtain ⟨u8,l8,r8⟩:=advance M 9 _ p9 u9 r9
+  have p8:=reuse M hs b 8 10 7 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p9
+  obtain ⟨u7,l7,r7⟩:=advance M 8 _ p8 u8 r8
+  have p7:=reuse M hs b 7 10 5 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p8
+  obtain ⟨u6,l6,r6⟩:=advance M 7 _ p7 u7 r7
+  have p6:=reuse M hs b 6 10 3 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p7
+  obtain ⟨u5,l5,r5⟩:=advance M 6 _ p6 u6 r6
+  have p5:=reuse M hs b 5 10 1 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p6
+  obtain ⟨u4,l4,r4⟩:=advance M 5 _ p5 u5 r5
+  have p4:=Seven56.twoWords M hs 4 (by decide) (by omega) u9 b
+    (by omega) (by omega) _ p5
+  obtain ⟨u3,l3,r3⟩:=advance M 4 _ p4 u4 r4
+  have p3:=Seven56.threeExtra M hs 3 (by decide) (by omega) u7 b
+    (by omega) (by omega) _ p4
+  obtain ⟨u2,l2,r2⟩:=advance M 3 _ p3 u3 r3
+  have c3:=fourPaint M _ p3
+  have c5:=globalStep M 4 _ _ (by decide) c3 p5
+  have c7:=Palette55.step M hs b 7 10 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c5
+  have c9:=Palette55.step M hs b 9 10 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c7
+  have p2:=AffinePrices.payRank M hs b 10 _ (by omega) (by omega) c9
+  obtain ⟨w,wl,hw⟩:=advance M 2 _ p2 u2 r2
+  exact ⟨w,sync_of_one M hw,by omega⟩
+
+theorem tenExtraLong (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 11≤Fintype.card Q)
+    (b : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤10) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+428≤74*b.length+73*Fintype.card Q := by
+  have p:=start M hs b 10 (by decide) (by omega) rank
+  obtain ⟨u,ul,ru⟩:=advance M 10 _ p b rank
+  obtain ⟨w,hw,wl⟩:=tenExtraLongTwo M hs ge b u rank ru
+  exact ⟨w,hw,by omega⟩
+
+set_option maxHeartbeats 3600000 in
+set_option maxRecDepth 8192 in
 theorem elevenExtraTwo (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 11≤Fintype.card Q)
     (b u10 : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤11)
     (r10 : (univ.image (fun q => M.evalFrom q u10)).card≤10) :
@@ -7028,148 +6420,6 @@ open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
 variable {α Q : Type} [Fintype Q] [DecidableEq Q]
 private abbrev Fits14 (a b c : ℕ) :=
   (Nat.Coprime a b ∧ a*b+c≤16) ∨ (a=3 ∧ b=5 ∧ c=3)
-end LongReturns.Seven56
-
-namespace LongReturns.Seven56
-open Window55
-open NearWindow SplitEleven
-open Finset SaturatedRows ChromaticFive LowWord.Reuse OrbitWindow
-
-open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
-variable {α Q : Type} [Fintype Q] [DecidableEq Q]
-
-private theorem riseFastMiddle (M : DFA α Q) (k B : ℕ) (p : PairIn M k B) (b : List α)
-    (rank : (univ.image (fun q => M.evalFrom q b)).card ≤ k) :
-    ∃ u : List α, u.length ≤ b.length+B ∧
-      (univ.image (fun q => M.evalFrom q u)).card ≤ k-1 := by
-  obtain ⟨u,ul,hu⟩ := ChromaticFive.drop M k B p _ rank
-  refine ⟨b++u,by rw [List.length_append];omega,?_⟩
-  simpa [image_image,Function.comp_def,DFA.evalFrom_of_append] using hu
-
-set_option maxRecDepth 8192 in
-set_option maxHeartbeats 4000000 in
-theorem middleDouble (M : DFA α Q) (hs : M.IsSynchronizing) (a : α)
-    (ge : 64≤Fintype.card Q)
-    (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
-    (e : Fin 11→Q) (c : Q→Fin 11) (ei : Function.Injective e)
-    (onto : Function.Surjective c) (entry : ∀ q,M.step q a=e (c q))
-    (v : List α) (bad : ¬Function.Injective (ret M e c v))
-    (earlier : ∀ u : List α,u.length<v.length → Function.Injective (ret M e c u))
-    (lo : (Fintype.card Q-11)/3+1<v.length) (bound : v.length≤(Fintype.card Q-11)/2+1) :
-    ∃ w : List α,M.IsSynchronizingWord w ∧ 5*w.length+1900≤404*Fintype.card Q := by
-  let n:=Fintype.card Q
-  let d:=v.length
-  let k:=(n-11)/3+1
-  let s:=ret M e c v
-  let h:=v++[a]
-  have gate (i : Fin 11) : M.evalFrom (e i) h=e (s i):=by simp [h,s,ret,row,DFA.evalFrom_of_append,entry]
-  have hl : h.length=v.length+1:=by simp [h]
-  let u:=a::h
-  let R:=univ.image s
-  have low : R.card≤10:=by
-    have up:=R.card_le_univ
-    by_contra! fail
-    have eq : R.card=(univ : Finset (Fin 11)).card:=by simp at up ⊢;omega
-    exact bad (by simpa [Set.injOn_univ] using (card_image_iff.mp eq : Set.InjOn s (univ : Finset (Fin 11))))
-  have lands (q : Q) : ∃ i∈R,M.evalFrom q u=e i:=by
-    exact ⟨s (c q),mem_image_of_mem _ (mem_univ _),by rw [show u=a::h from rfl,DFA.evalFrom_cons,entry,gate]⟩
-  have ru : (univ.image (fun q => M.evalFrom q u)).card≤10:=by
-    have sub : univ.image (fun q => M.evalFrom q u)⊆R.image e:=by
-      intro p hp
-      obtain ⟨q,_,rfl⟩:=mem_image.mp hp
-      obtain ⟨i,hi,eq⟩:=lands q
-      exact mem_image.mpr ⟨_,hi,eq.symm⟩
-    exact (card_le_card sub).trans (card_image_le.trans low)
-  have ra : (univ.image (fun q => M.evalFrom q [a])).card≤11:=by
-    have sub : univ.image (fun q => M.evalFrom q [a])⊆univ.image e:=by
-      intro p hp
-      obtain ⟨q,_,rfl⟩:=mem_image.mp hp
-      exact mem_image.mpr ⟨c q,mem_univ _, (entry q).symm⟩
-    exact (card_le_card sub).trans (card_image_le.trans (by simp))
-  have first:=oneMissing (by decide) M hs a e c onto entry h s gate bad
-  have keep (B : ℕ) (turn : Turn M e 10 B) :
-      ∃ y : List α, y.length≤u.length+B ∧ (univ.image (fun q => M.evalFrom q y)).card≤9 := by
-    obtain ⟨y,X,yl,xc,xs⟩:=continueAt M e 10 B (by decide) turn u R low lands
-    have sub : univ.image (fun q => M.evalFrom q y)⊆X.image e:=by
-      intro p hp
-      obtain ⟨q,_,rfl⟩:=mem_image.mp hp
-      obtain ⟨i,hi,eq⟩:=xs q
-      exact mem_image.mpr ⟨_,hi,eq.symm⟩
-    exact ⟨y,yl,(card_le_card sub).trans (card_image_le.trans xc)⟩
-  have ul : u.length=d+2:=by simp only [u,List.length_cons,hl,d]
-  have good (w : List α) (h : w.length≤k) := earlier w (h.trans_lt lo)
-  have p10 : PairIn M 10 (d+n-7) :=
-    SplitWindow.relax (start M hs u 10 (by decide) (by omega) ru) (by omega)
-  have p9 : PairIn M 9 (d+2*n-14) :=
-    SplitWindow.relax (reuse M hs [a] 9 11 8 (by decide) (by omega)
-      (by decide) (by decide) (by decide) ra _ p10) (by rw [List.length_singleton];clear * - ge;omega)
-  obtain ⟨base9,bl,br⟩:=riseFastMiddle M 10 _ p10 u ru
-  have finish (Z P Y : ℕ) (zbig : 33*n≤10*Z) (pbig : 11*n≤4*P) (ybig : 13*n≤10*Y)
-      (u9 : List α) (l9 : u9.length≤Y) (r9 : (univ.image (fun q => M.evalFrom q u9)).card≤9)
-      (u8 : List α) (l8 : u8.length≤Z) (r8 : (univ.image (fun q => M.evalFrom q u8)).card≤8)
-      (p8 : PairIn M 8 P)
-      (budget : 5*(3*Z+9*P+4*d+26*n+5*Y+3*(k+1))+1770≤404*n) :
-      ∃ w : List α,M.IsSynchronizingWord w ∧ 5*w.length+1900≤404*n := by
-    obtain ⟨u7,l7,r7⟩:=riseFastMiddle M 8 _ p8 u8 r8
-    have p7 : PairIn M 7 (P+n-3) :=
-      SplitWindow.relax (reuse M hs [a] 7 11 4 (by decide) (by clear * - ge;omega)
-        (by decide) (by decide) (by decide) ra _ p8) (by rw [List.length_singleton];clear * - ge pbig;omega)
-    obtain ⟨u6,l6,r6⟩:=riseFastMiddle M 7 _ p7 u7 r7
-    have p6 : PairIn M 6 (P+2*n-4) :=
-      SplitWindow.relax (reuse M hs [a] 6 11 2 (by decide) (by clear * - ge;omega)
-        (by decide) (by decide) (by decide) ra _ p7) (by rw [List.length_singleton];clear * - ge pbig;omega)
-    obtain ⟨u5,l5,r5⟩:=riseFastMiddle M 6 _ p6 u6 r6
-    have p5 : PairIn M 5 (P+3*n+d-3) :=
-      SplitWindow.relax (reuse M hs u 5 10 1 (by decide) (by clear * - ge;omega)
-        (by decide) (by decide) (by decide) ru _ p6) (by clear * - ge ul pbig;omega)
-    obtain ⟨u4,l4,r4⟩:=riseFastMiddle M 5 _ p5 u5 r5
-    have p4 : PairIn M 4 (P+5*n+d+Y-4) :=
-      SplitWindow.relax (twoWords M hs 4 (by decide) (by clear * - ge;omega) u9 [a] r9 ra _ p5)
-        (by rw [List.length_singleton];clear * - ge l9 pbig;omega)
-    obtain ⟨u3,l3,r3⟩:=riseFastMiddle M 4 _ p4 u4 r4
-    have p3 : PairIn M 3 (2*P+7*n+d+Z+2*Y-6) :=
-      SplitWindow.relax (twoWords M hs 3 (by decide) (by clear * - ge;omega) u7 u9 r7 r9 _ p4) (by clear * - ge l7 l8 l9 pbig;omega)
-    have prices : ∃ t s : ℕ,PairIn M 3 t ∧ PairIn M 2 s ∧
-        t+s≤2*(2*P+7*n+d+Z+2*Y-6)+3*(k+1)+n := by
-      by_cases tr : Trans M e c k
-      · exact ⟨_,_,p3,primeFinal M a e c entry v bad k lo good tr,by clear * - ge bound zbig pbig ybig;omega⟩
-      have two:=thirds M reach e c k k le_rfl (by rw [Fintype.card_fin];clear * - ge;omega) good
-      exact lastPrices M hs reach a e c ei onto entry k good tr two
-        u ru (by clear * - ge;omega) _ _ _ _ _ p3 p5 p4 p7 p9 (by clear * - ge zbig pbig ybig;omega) (by clear * - ge zbig pbig ybig ul bound;omega)
-    obtain ⟨t,s,h3,h2,ts⟩:=prices
-    obtain ⟨u2,l2,r2⟩:=riseFastMiddle M 3 _ h3 u3 r3
-    obtain ⟨w,wl,hw⟩:=riseFastMiddle M 2 _ h2 u2 r2
-    exact ⟨w,sync_of_one M hw,by clear * - ge budget l8 l7 l6 l5 l4 l3 l2 ts wl pbig;omega⟩
-  by_cases early : 35*d+105≤14*n
-  · obtain ⟨u8,l8,r8⟩:=riseFastMiddle M 9 _ p9 base9 br
-    have p8 := reuse M hs [a] 8 11 6 (by decide) (by clear * - ge lo early bound;omega)
-      (by decide) (by decide) (by decide) ra _ p9
-    exact finish (3*d+3*n-19) (d+3*n-19) (2*d+n-5) (by clear * - ge lo early bound;omega) (by clear * - ge lo early bound;omega) (by clear * - ge lo early bound;omega)
-      base9 (by clear * - ge bl ul;omega) br
-      u8 (by clear * - ge bl ul l8;omega) r8 (SplitWindow.relax p8 (by rw [List.length_singleton];clear * - ge;omega)) (by clear * - ge lo early bound;omega)
-  let m:=d-1
-  let j:=n-10-2*m
-  let A:=2*d+k+2
-  let C:=4*n-4*d-29
-  have one:=middleTurns M hs a reach (by decide) e c ei onto entry v bad earlier j k m A C
-    (by clear * - ge lo early bound;omega) (by clear * - ge lo early bound;omega) (by clear * - ge lo early bound;omega) (by clear * - ge lo early bound;omega) (by clear * - ge lo early bound;omega) (by clear * - ge lo early bound;omega) (by clear * - ge lo early bound;omega) (by clear * - ge lo early bound;omega) (by clear * - ge lo early bound;omega)
-  rcases one with small|large
-  · obtain ⟨y,yl,ry⟩:=keep _ small
-    have p:=LowWord.localPrice M hs [a] 9 11 (by decide) (by decide) (by decide) e c entry onto A small
-    have q:=reuse M hs [a] 8 11 6 (by decide) (by clear * - ge lo early bound;omega) (by decide) (by decide) (by decide) ra _ p
-    obtain ⟨t,tl,red⟩:=ChromaticFive.drop M 9 _ p _ ry
-    refine finish (d+2*A+n-5) (A+2*n-12) (d+A+2) (by clear * - ge lo early bound;omega) (by clear * - ge lo early bound;omega) (by clear * - ge lo early bound;omega)
-      y (by clear * - ge yl ul;omega) ry
-      (y++t) ?_ ?_ (SplitWindow.relax q ?_) (by clear * - ge lo early bound;omega)
-    · simp at tl ⊢;clear * - ge tl yl ul lo early bound;omega
-    · simpa [image_image,Function.comp_def,DFA.evalFrom_of_append] using red
-    · simp;clear * - ge;omega
-  · obtain ⟨z,zl,red⟩:=prefixCost M a e c entry (by decide) h s gate bad _ C first large
-    have p:=LowWord.localPrice M hs [a] 8 11 (by decide) (by decide) (by decide) e c entry onto C large
-    exact finish (2*d+n+C-5) (C+n-5) (2*d+n-5) (by clear * - ge lo early bound;omega) (by clear * - ge lo early bound;omega) (by clear * - ge lo early bound;omega)
-      base9 (by clear * - ge bl ul;omega) br
-      z (by clear * - ge hl zl lo early bound;omega) red (SplitWindow.relax p (by simp;clear * - ge lo early bound;omega)) (by clear * - ge lo early bound;omega)
-
 end LongReturns.Seven56
 
 namespace LongReturns.Prices56
@@ -7230,432 +6480,9 @@ open Finset OrbitWindow SaturatedRows ChromaticFive SplitEleven Window55
 open SplitWindow (inc)
 open scoped Classical
 variable {α Q : Type} [Fintype Q] [DecidableEq Q]
-
-omit [Fintype Q] [DecidableEq Q] in
-theorem fullRow {M : DFA α Q} {a : α} {e : I→Q} {c : Q→I}
-    (entry : ∀ q,M.step q a=e (c q)) {l R T : ℕ} {U V : Finset I}
-    (perm : ∀ u : List α,u.length≤l → Function.Injective (ret M e c u))
-    (cu : Cell M e c l U) (cv : Cell M e c l V) (cop : Nat.Coprime U.card V.card)
-    (size : U.card*(V.card-1)≤12) (cost : R+12*(l+1)≤T)
-    {x y : I} (hx : x∈U) (hy : y∈V) (h : Blocked M e T x y) :
-    ∃ i∈U,∀ j∈V,Blocked M e R i j := by
-  let D:=action M e c l
-  let A : DFA (Letter α l) (I×I) := ⟨fun t g => (D.step t.1 g,D.step t.2 g),(x,y),Set.univ⟩
-  let E:=(U ×ˢ V).filter fun z => Blocked M e R z.1 z.2
-  have act (w : List (Letter α l)) :
-      A.evalFrom (x,y) w=(D.evalFrom x w,D.evalFrom y w) := by
-    induction w using List.reverseRecOn with
-    | nil => rfl
-    | append_singleton w g ih =>
-      rw [DFA.evalFrom_of_append,DFA.evalFrom_of_append,DFA.evalFrom_of_append,ih]
-      rfl
-  by_contra! few
-  have missing : ¬(U ×ˢ V)⊆E := by
-    intro sub
-    obtain ⟨i,iu⟩:=cu.1
-    obtain ⟨j,jv,no⟩:=few i iu
-    exact no (mem_filter.mp (sub (show (i,j)∈U ×ˢ V from mem_product.mpr ⟨iu,jv⟩))).2
-  have cap : E.card≤12 := by
-    unfold E
-    rw [sumRows]
-    have ub (i : I) (iu : i∈U) : (V.filter (Blocked M e R i)).card≤V.card-1 := by
-      obtain ⟨j,jv,no⟩:=few i iu
-      have lt:=card_lt_card (show V.filter (Blocked M e R i) ⊂ V from
-        ⟨filter_subset _ _,fun back => no (mem_filter.mp (back jv)).2⟩)
-      omega
-    exact (sum_le_sum ub).trans (by rw [sum_const,smul_eq_mul];exact size)
-  obtain ⟨⟨i,j⟩,ij,off⟩:=not_subset.mp missing
-  obtain ⟨iu,jv⟩:=mem_product.mp ij
-  obtain ⟨v,_,vx,vy⟩:=productOrbit D U V cop (fun g => perm g.val g.property)
-    (cellStep cu) (cellStep cv) cu.2.2.2 cv.2.2.2 x hx y hy i iu j jv
-  obtain ⟨w,out,wl⟩:=LongReturns.short_exit A (x,y) E ⟨v,by rw [act,vx,vy];exact off⟩
-  rw [act] at out
-  exact out (mem_filter.mpr ⟨mem_product.mpr ⟨cellWord cu x hx w,cellWord cv y hy w⟩,
-    pushHard entry cost (show w.length≤12 by omega) h⟩)
-
-omit [Fintype Q] [DecidableEq Q] in
-private theorem rowCliques {M : DFA α Q} {e : I→Q} {R : ℕ} (paint : OddCycle.Paint M e 6 R)
-    (A B C : Finset I) (cover : ∀ i,i∈A ∨ i∈B ∨ i∈C)
-    (ab : ∃ x∈A, ∀ j∈B, Blocked M e R x j)
-    (ba : ∃ y∈B, ∀ i∈A, Blocked M e R y i)
-    (ca : ∀ z∈C, ∃ i∈A, Blocked M e R z i) :
-    Clique M e R A ∧ ∀ i∉A, ∀ j∉A, Cheap M R (e i) (e j) := by
-  obtain ⟨x,hx,u⟩:=ab
-  obtain ⟨y,_,v⟩:=ba
-  have near (i : I) (hi : i∉A) : ∃ j∈A, Blocked M e R i j := by
-    rcases cover i with h|h|h
-    · exact (hi h).elim
-    · exact ⟨x,hx,(u i h).rev⟩
-    · exact ca i h
-  refine ⟨fun i hi j hj => twoWalk paint (v i hi).rev (v j hj),?_⟩
-  intro i hi j hj
-  obtain ⟨p,hp,r⟩:=near i hi
-  obtain ⟨q,hq,s⟩:=near j hj
-  exact fourWalk paint r (v p hp).rev (v q hq) s.rev
-
 private abbrev Fits12 (a b c : ℕ) :=
   (Nat.Coprime a b ∧ a*b+c≤14) ∨ (a=c ∧ Nat.Coprime a b ∧ a*(b-1)≤12 ∧ b*(a-1)≤12 ∧ a≤11)
-
-set_option maxHeartbeats 1500000 in
-private theorem small12 (x y z : ℕ) (xp : 0<x) (yp : 0<y) (zp : 0<z) (total : x+y+z=11) :
-    Fits12 x y z ∨ Fits12 x z y ∨ Fits12 y z x ∨ Fits12 y x z := by
-  have t : ∀ i j : Fin 11, let a:=i.val;let b:=j.val;let c:=11-a-b
-          0<a → 0<b → 0<c →
-          Fits12 a b c ∨ Fits12 a c b ∨ Fits12 b c a ∨ Fits12 b a c := by decide
-  have h:=t ⟨x,by omega⟩ ⟨y,by omega⟩
-  dsimp only at h
-  rw [show 11-x-y=z by omega] at h
-  exact h xp yp zp
-
-omit [Fintype Q] [DecidableEq Q] in
-private theorem threeCells12OfPartition (M : DFA α Q) (e : Fin 11 → Q) (c : Q → Fin 11) (l : ℕ)
-    (X Y : Finset (Fin 11)) (sub : X⊂Y)
-    (cells : ∀ U : Finset (Fin 11), U=X ∨ U=Y\X ∨ U=Yᶜ → Cell M e c l U) :
-    ∃ A B C : Finset (Fin 11), Cell M e c l A ∧ Cell M e c l B ∧ Cell M e c l C ∧
-      (∀ i,i∈A ∨ i∈B ∨ i∈C) ∧ Fits12 A.card B.card C.card := by
-  have a:=cells X (Or.inl rfl)
-  have b:=cells (Y\X) (Or.inr (Or.inl rfl))
-  have d:=cells Yᶜ (Or.inr (Or.inr rfl))
-  have all (i : Fin 11) : i∈X ∨ i∈Y\X ∨ i∈Yᶜ := by
-    simp only [mem_sdiff,mem_compl]
-    tauto
-  have total : X.card+(Y\X).card+Yᶜ.card=11 := by
-    rw [card_sdiff_of_subset sub.le,card_compl,Fintype.card_fin]
-    have t:=card_le_card sub.le
-    have u:=Y.card_le_univ
-    rw [Fintype.card_fin] at u
-    omega
-  rcases small12 _ _ _ (card_pos.mpr a.1) (card_pos.mpr b.1) (card_pos.mpr d.1) total with h|h|h|h
-  · exact ⟨X,Y\X,Yᶜ,a,b,d,all,h⟩
-  · exact ⟨X,Yᶜ,Y\X,a,d,b,fun i => by have := all i;tauto,h⟩
-  · exact ⟨Y\X,Yᶜ,X,b,d,a,fun i => by have := all i;tauto,h⟩
-  · exact ⟨Y\X,X,Yᶜ,b,a,d,fun i => by have := all i;tauto,h⟩
-
-private theorem threeCells12 (M : DFA α Q) (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
-    (e : Fin 11 → Q) (c : Q → Fin 11) (ei : Function.Injective e) (onto : Function.Surjective c)
-    (l k : ℕ) (lk : l≤k) (size : Fintype.card Q<11+3*k+l)
-    (perm : ∀ u : List α,u.length≤k → Function.Injective (ret M e c u))
-    (multi : ¬Two M e c k k) :
-    ∃ A B C : Finset (Fin 11), Cell M e c l A ∧ Cell M e c l B ∧ Cell M e c l C ∧
-      (∀ i,i∈A ∨ i∈B ∨ i∈C) ∧ Fits12 A.card B.card C.card := by
-  unfold Two at multi
-  push Not at multi
-  obtain ⟨X,Y,xn,xy,yp,sx,sy,_⟩ := multi
-  have xi := OrbitWindow.reflect M e c k k le_rfl perm X sx
-  have yi := OrbitWindow.reflect M e c k k le_rfl perm Y sy
-  have tight:=threeTight M reach e c ei onto l k lk (by simpa using size) perm X Y xn xy yp xi yi
-  exact threeCells12OfPartition M e c l X Y xy tight
-
-set_option maxHeartbeats 1200000 in
-private theorem triPrice12 (M : DFA α Q) (hs : M.IsSynchronizing)
-    (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
-    (a : α) (e : I → Q) (c : Q → I) (onto : Function.Surjective c)
-    (entry : ∀ q,M.step q a=e (c q)) (l : ℕ)
-    (perm : ∀ u : List α,u.length≤l → Function.Injective (ret M e c u))
-    (A B C : Finset I) (ca : Cell M e c l A) (cb : Cell M e c l B) (cc : Cell M e c l C)
-    (cover : ∀ i,i∈A ∨ i∈B ∨ i∈C) (cop : Nat.Coprime A.card B.card)
-    (bound : A.card*B.card+C.card≤14) (P Q' : ℕ) (p3 : PairIn M 3 P) (p5 : PairIn M 5 Q') :
-    PairIn M 2 (P+Q'+12*(l+1)+Fintype.card Q) := by
-  let R:=P+Q'
-  let S:=R+(A.card*B.card-1)*(l+1)
-  let T:=R+12*(l+1)
-  have cp:=card_pos.mpr cc.1
-  have dp:=Nat.mul_pos (card_pos.mpr ca.1) (card_pos.mpr cb.1)
-  have st : S+(C.card-1)*(l+1)≤T := by
-    unfold S T
-    rw [Nat.add_assoc,← Nat.add_mul]
-    exact Nat.add_le_add_left (Nat.mul_le_mul_right _ (by omega)) _
-  have rs : R≤S:=Nat.le_add_right _ _
-  have rt : R≤T:=by omega
-  have tt : S≤T:=by omega
-  have ct : R+(C.card-1)*(l+1)≤T:=(Nat.add_le_add_right rs _).trans st
-  have paint : OddCycle.Paint M e 6 R:=OddCycle.pull M e _ _ (OddCycle.sixPaint M P Q' p3 p5)
-  have move (x : I) (hx : x∈A) (y : I) (hy : y∈B) (i : I) (hi : i∈A) (j : I) (hj : j∈B) :=
-    productOrbit (action M e c l) A B cop (fun g => perm g.val g.property)
-      (cellStep ca) (cellStep cb) ca.2.2.2 cb.2.2.2 x hx y hy i hi j hj
-  by_contra fail
-  have cross:=crossCut M hs reach a e c onto entry R T rt paint fail
-  by_cases hit : ∃ x∈A,∃ y∈B,Blocked M e T x y
-  · obtain ⟨x,hx,y,hy,ed⟩:=hit
-    have all (i : I) (hi : i∈A) (j : I) (hj : j∈B) : Blocked M e R i j := by
-      obtain ⟨w,wl,wx,wy⟩:=move x hx y hy i hi j hj
-      have p:=pushHard entry (show R+(A.card*B.card-1)*(l+1)≤T from tt) wl ed
-      rw [wx,wy] at p
-      exact p
-    obtain ⟨z,hz,t,ht,zd⟩:=cross C cc.1 cc.2.1
-    rcases cover t with h|h|h
-    · have ca' := spread entry cc ca ct hz h zd
-      obtain ⟨left,right⟩:=directCliques paint A B C cb.1 cover all ca' ca.1
-      exact fail (SplitWindow.relax (finishCut M hs reach a e c onto entry R A left right)
-        (Nat.add_le_add_right rt _))
-    · have cb' := spread entry cc cb ct hz h zd
-      obtain ⟨left,right⟩:=directCliques paint B A C ca.1 (fun i => by have := cover i;tauto)
-        (fun j hj i hi => (all i hi j hj).rev) cb' cb.1
-      exact fail (SplitWindow.relax (finishCut M hs reach a e c onto entry R B left right)
-        (Nat.add_le_add_right rt _))
-    · exact ht h
-  have low (x : I) (hx : x∈A) (y : I) (hy : y∈B) : Cheap M T (e x) (e y) := by
-    by_contra no
-    exact hit ⟨x,hx,y,hy,no⟩
-  have ca' : ∀ z∈C,∃ i∈A,Blocked M e S z i := by
-    obtain ⟨x,hx,z,hz,h⟩:=cross A ca.1 ca.2.1
-    rcases cover z with az|bz|cz
-    · exact (hz az).elim
-    · exact (h (low _ hx _ bz)).elim
-    · exact spread entry cc ca st cz hx h.rev
-  have cb' : ∀ z∈C,∃ j∈B,Blocked M e S z j := by
-    obtain ⟨y,hy,z,hz,h⟩:=cross B cb.1 cb.2.1
-    rcases cover z with az|bz|cz
-    · exact (h (low _ az _ hy).symm).elim
-    · exact (hz bz).elim
-    · exact spread entry cc cb st cz hy h.rev
-  obtain ⟨z,hz⟩:=cc.1
-  obtain ⟨x,hx,zx⟩:=ca' z hz
-  obtain ⟨y,hy,zy⟩:=cb' z hz
-  have all (i : I) (hi : i∈A) (j : I) (hj : j∈B) :
-      ∃ u, Blocked M e R i u ∧ Blocked M e R u j := by
-    obtain ⟨w,wl,wx,wy⟩:=move x hx y hy i hi j hj
-    have fee : R+(A.card*B.card-1)*(l+1)≤S:=le_rfl
-    have p:=pushHard entry fee wl zx.rev
-    have q:=pushHard entry fee wl zy
-    rw [wx] at p
-    rw [wy] at q
-    exact ⟨_,p,q⟩
-  obtain ⟨left,right⟩:=indirectCliques rt paint A B C ca.1 cb.1 cover all
-    (fun i hi => by obtain ⟨j,hj,h⟩:=ca' i hi;exact ⟨j,hj,h.down rs⟩)
-    (fun i hi => by obtain ⟨j,hj,h⟩:=cb' i hi;exact ⟨j,hj,h.down rs⟩) low
-  exact fail (finishCut M hs reach a e c onto entry T C left right)
-
-set_option maxHeartbeats 1200000 in
-private theorem direct12 (M : DFA α Q) (hs : M.IsSynchronizing)
-    (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
-    (a : α) (e : I → Q) (c : Q → I) (onto : Function.Surjective c)
-    (entry : ∀ q,M.step q a=e (c q)) (l : ℕ)
-    (perm : ∀ u : List α,u.length≤l → Function.Injective (ret M e c u))
-    (A B C : Finset I) (ca : Cell M e c l A) (cb : Cell M e c l B) (cc : Cell M e c l C)
-    (cover : ∀ i,i∈A ∨ i∈B ∨ i∈C) (cop : Nat.Coprime A.card B.card)
-    (sa : A.card*(B.card-1)≤12) (sb : B.card*(A.card-1)≤12) (sc : C.card≤11)
-    (P Q' : ℕ) (p3 : PairIn M 3 P) (p5 : PairIn M 5 Q')
-    (hit : ∃ x∈A,∃ y∈B,Blocked M e (P+Q'+12*(l+1)) x y) :
-    PairIn M 2 (P+Q'+12*(l+1)+Fintype.card Q) := by
-  let R:=P+Q'
-  let T:=R+12*(l+1)
-  have rt : R≤T:=by omega
-  have ct : R+(C.card-1)*(l+1)≤T:=Nat.add_le_add_left
-    (Nat.mul_le_mul_right (l+1) (by omega : C.card-1≤12)) R
-  have paint : OddCycle.Paint M e 6 R:=OddCycle.pull M e _ _ (OddCycle.sixPaint M P Q' p3 p5)
-  by_contra fail
-  have cross:=crossCut M hs reach a e c onto entry R T rt paint fail
-  · obtain ⟨x,hx,y,hy,ed⟩:=hit
-    have ab:=fullRow entry perm ca cb cop sa (show R+12*(l+1)≤T from le_rfl) hx hy ed
-    have ba:=fullRow entry perm cb ca cop.symm sb (show R+12*(l+1)≤T from le_rfl) hy hx ed.rev
-    obtain ⟨z,hz,t,ht,zd⟩:=cross C cc.1 cc.2.1
-    rcases cover t with h|h|h
-    · have ca' := spread entry cc ca ct hz h zd
-      obtain ⟨left,right⟩:=rowCliques paint A B C cover ab ba ca'
-      exact fail (SplitWindow.relax (finishCut M hs reach a e c onto entry R A left right)
-        (Nat.add_le_add_right rt _))
-    · have cb' := spread entry cc cb ct hz h zd
-      obtain ⟨left,right⟩:=rowCliques paint B A C (fun i => by have := cover i;tauto) ba ab cb'
-      exact fail (SplitWindow.relax (finishCut M hs reach a e c onto entry R B left right)
-        (Nat.add_le_add_right rt _))
-    · exact ht h
-
-theorem thirdPrice (M : DFA α Q) (hs : M.IsSynchronizing) (a : α)
-    (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
-    (e : Fin 11→Q) (c : Q→Fin 11) (ei : Function.Injective e)
-    (onto : Function.Surjective c) (entry : ∀ q,M.step q a=e (c q))
-    (v : List α)
-    (earlier : ∀ u : List α,u.length<v.length → Function.Injective (ret M e c u))
-    (l : ℕ) (lk : l<v.length) (small : Fintype.card Q<11+3*(v.length-1)+l)
-    (multi : ¬Two M e c (v.length-1) (v.length-1))
-    (P R : ℕ) (p3 : PairIn M 3 P) (p5 : PairIn M 5 R) :
-    PairIn M 2 (P+R+12*(l+1)+Fintype.card Q) := by
-  have perm (u : List α) (h : u.length≤l) := earlier u (by omega)
-  obtain ⟨A,B,C,ca,cb,cc,cover,fit⟩:=threeCells12 M reach e c ei onto l (v.length-1)
-    (by omega) small (fun u h => earlier u (by omega)) multi
-  rcases fit with ⟨cop,cap⟩|⟨same,cop,sa,sb,sc⟩
-  · exact triPrice12 M hs reach a e c onto entry l perm A B C ca cb cc cover cop cap P R p3 p5
-  by_contra fail
-  have paint:=OddCycle.pull M e _ _ (OddCycle.sixPaint M P R p3 p5)
-  obtain ⟨x,hx,y,hy,h⟩:=crossCut M hs reach a e c onto entry (P+R) (P+R+12*(l+1))
-    (by omega) paint fail B cb.1 cb.2.1
-  rcases cover y with t|t|t
-  · exact fail (direct12 M hs reach a e c onto entry l perm A B C ca cb cc cover cop sa sb (by omega)
-      P R p3 p5 ⟨y,t,x,hx,h.rev⟩)
-  · exact hy t
-  · exact fail (direct12 M hs reach a e c onto entry l perm C B A cc cb ca
-      (fun i => by have := cover i;tauto) (by rw [←same];exact cop)
-      (by rw [←same];exact sa) (by rw [←same];exact sb) sc P R p3 p5 ⟨y,t,x,hx,h.rev⟩)
 end LongReturns.Seven56
-
-namespace LongReturns.Seven56
-open Finset OrbitWindow SaturatedRows ChromaticFive SplitEleven LowWord.Reuse Window55
-open SplitWindow (inc)
-open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
-variable {α Q : Type} [Fintype Q] [DecidableEq Q]
-
-private theorem advanceOddEarlyPlus (M : DFA α Q) (k B : ℕ) (p : PairIn M k B) (b : List α)
-    (rank : (univ.image (fun q => M.evalFrom q b)).card ≤ k) :
-    ∃ u : List α, u.length ≤ b.length+B ∧
-      (univ.image (fun q => M.evalFrom q u)).card ≤ k-1 := by
-  obtain ⟨u,ul,hu⟩ := ChromaticFive.drop M k B p _ rank
-  refine ⟨b++u,by rw [List.length_append];omega,?_⟩
-  simpa [image_image,Function.comp_def,DFA.evalFrom_of_append] using hu
-
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 2200000 in
-theorem compactPlus (M : DFA α Q) (hs : M.IsSynchronizing) (a : α)
-    (size : 64≤Fintype.card Q)
-    (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
-    (e : Fin 11→Q) (c : Q→Fin 11) (ei : Function.Injective e)
-    (onto : Function.Surjective c) (entry : ∀ q,M.step q a=e (c q))
-    (v : List α) (depth : v.length≤(Fintype.card Q-11)/3+1) (bad : ¬Function.Injective (ret M e c v))
-    (earlier : ∀ u : List α,u.length<v.length → Function.Injective (ret M e c u))
-    (J : ℕ)
-    (third : ¬Trans M e c (v.length-1) → ¬Two M e c (v.length-1) (v.length-1) →
-      ∀ B C : ℕ, PairIn M 3 B → PairIn M 5 C → PairIn M 7 (v.length+4*Fintype.card Q-22) →
-      PairIn M 2 (B+C+J+Fintype.card Q)) (pos : 1≤v.length) :
-    ∃ w : List α,M.IsSynchronizingWord w ∧
-      w.length+287≤32*v.length+71*Fintype.card Q+J := by
-  let n:=Fintype.card Q
-  let d:=v.length
-  let k:=d-1
-  have lo : k<v.length:=by omega
-  let u10:=a::(v++[a])
-  have l10 : u10.length=d+2 := by simp [u10,d]
-  have r10 : (univ.image (fun q => M.evalFrom q u10)).card≤10 := by
-    let X := univ.image (ret M e c v)
-    have low : X.card≤10 := by
-      have up := X.card_le_univ
-      by_contra! fail
-      have eq : (univ.image (ret M e c v)).card=(univ : Finset (Fin 11)).card := by
-        change X.card=_
-        rw [card_univ,Fintype.card_fin]
-        rw [Fintype.card_fin] at up
-        omega
-      exact bad (by simpa [Set.injOn_univ] using card_image_iff.mp eq)
-    have sub : univ.image (fun q => M.evalFrom q u10) ⊆ X.image e := by
-      intro t ht
-      obtain ⟨q,_,rfl⟩ := mem_image.mp ht
-      refine mem_image.mpr ⟨_,mem_image_of_mem (ret M e c v) (mem_univ (c q)),?_⟩
-      rw [show u10=a::(v++[a]) from rfl,DFA.evalFrom_cons,entry,DFA.evalFrom_of_append]
-      exact (entry _).symm
-    exact (card_le_card sub).trans (card_image_le.trans low)
-  have rank : (univ.image (fun q => M.evalFrom q [a])).card≤11 := by
-    have sub : univ.image (fun q => M.evalFrom q [a]) ⊆ univ.image e := by
-      intro t ht
-      obtain ⟨q,_,rfl⟩ := mem_image.mp ht
-      exact mem_image.mpr ⟨c q,mem_univ _,(entry q).symm⟩
-    exact (card_le_card sub).trans (card_image_le.trans (by simp))
-  have p10 : PairIn M 10 (d+n-7) :=
-    SplitWindow.relax (start M hs u10 10 (by decide) (by omega) r10) (by omega)
-  obtain ⟨u9,l9,r9⟩:=advanceOddEarlyPlus M 10 _ p10 u10 r10
-  have p9 : PairIn M 9 (d+2*n-14) :=
-    SplitWindow.relax (reuse M hs [a] 9 11 8 (by decide) (by omega)
-      (by decide) (by decide) (by decide) rank _ p10) (by rw [List.length_singleton];omega)
-  obtain ⟨u8,l8,r8⟩:=advanceOddEarlyPlus M 9 _ p9 u9 r9
-  have p8 : PairIn M 8 (d+3*n-19) :=
-    SplitWindow.relax (reuse M hs [a] 8 11 6 (by decide) (by omega)
-      (by decide) (by decide) (by decide) rank _ p9) (by rw [List.length_singleton];omega)
-  obtain ⟨u7,l7,r7⟩:=advanceOddEarlyPlus M 8 _ p8 u8 r8
-  have p7 : PairIn M 7 (d+4*n-22) :=
-    SplitWindow.relax (reuse M hs [a] 7 11 4 (by decide) (by omega)
-      (by decide) (by decide) (by decide) rank _ p8) (by rw [List.length_singleton];omega)
-  obtain ⟨u6,l6,r6⟩:=advanceOddEarlyPlus M 7 _ p7 u7 r7
-  have p6 : PairIn M 6 (d+5*n-23) :=
-    SplitWindow.relax (reuse M hs [a] 6 11 2 (by decide) (by omega)
-      (by decide) (by decide) (by decide) rank _ p7) (by rw [List.length_singleton];omega)
-  obtain ⟨u5,l5,r5⟩:=advanceOddEarlyPlus M 6 _ p6 u6 r6
-  have p5 : PairIn M 5 (2*d+6*n-22) :=
-    SplitWindow.relax (reuse M hs u10 5 10 1 (by decide) (by omega)
-      (by decide) (by decide) (by decide) r10 _ p6) (by omega)
-  obtain ⟨u4,l4,r4⟩:=advanceOddEarlyPlus M 5 _ p5 u5 r5
-  have p4 : PairIn M 4 (4*d+9*n-28) :=
-    SplitWindow.relax (twoWords M hs 4 (by decide) (by omega) u9 [a] r9 rank _ p5)
-      (by rw [List.length_singleton];omega)
-  obtain ⟨u3,l3,r3⟩:=advanceOddEarlyPlus M 4 _ p4 u4 r4
-  have p3 : PairIn M 3 (9*d+17*n-66) :=
-    SplitWindow.relax (threeExtra M hs 3 (by decide) (by omega) u7 u10 r7 r10 _ p4) (by omega)
-  obtain ⟨u2,l2,r2⟩:=advanceOddEarlyPlus M 3 _ p3 u3 r3
-  have good (w : List α) (h : w.length≤k) := earlier w (h.trans_lt lo)
-  have p2 : PairIn M 2 ((9*d+17*n-66)+(2*d+6*n-22)+J+n) := by
-    by_cases tr : Trans M e c k
-    · exact SplitWindow.relax (primeFinal M a e c entry v bad k lo good tr) (by omega)
-    by_cases chain : Two M e c k k
-    · exact SplitWindow.relax (quoteTwo M hs reach a e c ei onto entry k good tr chain
-        u10 r10 (by omega) _ _ _ _ _ p3 p5 p4 p7 p9 (by omega) (by omega)) (by omega)
-    exact third tr chain _ _ p3 p5 p7
-  obtain ⟨w,wl,hw⟩:=advanceOddEarlyPlus M 2 _ p2 u2 r2
-  exact ⟨w,sync_of_one M hw,by omega⟩
-
-theorem withThreePlus (M : DFA α Q) (hs : M.IsSynchronizing) (a : α)
-    (size : 64≤Fintype.card Q)
-    (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
-    (e : Fin 11→Q) (c : Q→Fin 11) (ei : Function.Injective e)
-    (onto : Function.Surjective c) (entry : ∀ q,M.step q a=e (c q))
-    (v : List α) (depth : v.length≤(Fintype.card Q-11)/3+1) (bad : ¬Function.Injective (ret M e c v))
-    (earlier : ∀ u : List α,u.length<v.length → Function.Injective (ret M e c u))
-    (l : ℕ) (lk : l<v.length) (small : Fintype.card Q<11+3*(v.length-1)+l) :
-    ∃ w : List α,M.IsSynchronizingWord w ∧
-      w.length+287≤32*v.length+71*Fintype.card Q+12*(l+1) := by
-  refine compactPlus M hs a size reach e c ei onto entry v depth bad earlier _ ?_ (by omega)
-  intro _ multi P R p3 p5 _
-  exact thirdPrice M hs a reach e c ei onto entry v earlier l lk small multi P R p3 p5
-
-end LongReturns.Seven56
-
-namespace LongReturns.Prices56
-open Finset ChromaticFive LowWord.Reuse OddCycle
-open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
-variable {α Q : Type} [Fintype Q] [DecidableEq Q]
-set_option maxHeartbeats 3600000 in
-set_option maxRecDepth 8192 in
-theorem tenWideTwo (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 11≤Fintype.card Q)
-    (b u9 : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤10)
-    (r9 : (univ.image (fun q => M.evalFrom q u9)).card≤9) :
-    ∃ w : List α,M.IsSynchronizingWord w ∧
-      w.length+260≤31*b.length+23*u9.length+53*Fintype.card Q := by
-  have p9:=start M hs u9 9 (by decide) (by omega) r9
-  obtain ⟨u8,l8,r8⟩:=advance M 9 _ p9 u9 r9
-  have p8:=reuse M hs b 8 10 7 (by decide) (by omega)
-    (by decide) (by decide) (by decide) rank _ p9
-  obtain ⟨u7,l7,r7⟩:=advance M 8 _ p8 u8 r8
-  have p7:=reuse M hs b 7 10 5 (by decide) (by omega)
-    (by decide) (by decide) (by decide) rank _ p8
-  obtain ⟨u6,l6,r6⟩:=advance M 7 _ p7 u7 r7
-  have p6:=reuse M hs b 6 10 3 (by decide) (by omega)
-    (by decide) (by decide) (by decide) rank _ p7
-  obtain ⟨u5,l5,r5⟩:=advance M 6 _ p6 u6 r6
-  have p5:=reuse M hs b 5 10 1 (by decide) (by omega)
-    (by decide) (by decide) (by decide) rank _ p6
-  obtain ⟨u4,l4,r4⟩:=advance M 5 _ p5 u5 r5
-  have p4:=Seven56.twoWords M hs 4 (by decide) (by omega) u9 b
-    (by omega) (by omega) _ p5
-  obtain ⟨u3,l3,r3⟩:=advance M 4 _ p4 u4 r4
-  have p3:=Seven56.twoWords M hs 3 (by decide) (by omega) u7 u9
-    (by omega) (by omega) _ p4
-  obtain ⟨u2,l2,r2⟩:=advance M 3 _ p3 u3 r3
-  have c3:=fourPaint M _ p3
-  have c5:=Palette55.step M hs u7 5 7 (by decide) (by decide) r7
-    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c3
-  have c7:=Palette55.step M hs b 7 10 (by decide) (by decide) rank
-    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c5
-  have c9:=Palette55.step M hs b 9 10 (by decide) (by decide) rank
-    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c7
-  have p2:=AffinePrices.payRank M hs b 10 _ (by omega) (by omega) c9
-  obtain ⟨w,wl,hw⟩:=advance M 2 _ p2 u2 r2
-  exact ⟨w,sync_of_one M hw,by omega⟩
-
-theorem tenWide (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 11≤Fintype.card Q)
-    (b : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤10) :
-    ∃ w : List α,M.IsSynchronizingWord w ∧
-      w.length+467≤77*b.length+76*Fintype.card Q := by
-  have p:=start M hs b 10 (by decide) (by omega) rank
-  obtain ⟨u,ul,ru⟩:=advance M 10 _ p b rank
-  obtain ⟨w,hw,wl⟩:=tenWideTwo M hs ge b u rank ru
-  exact ⟨w,hw,by omega⟩
-end LongReturns.Prices56
 
 namespace LongReturns.OrbitWindow
 
@@ -7777,99 +6604,6 @@ theorem late56Final (M : DFA α Q) (hs : M.IsSynchronizing)
   exact ⟨w,sync_of_one M hw,by omega⟩
 
 end LongReturns.OrbitWindow
-
-namespace LongReturns.Seven56
-open Finset OrbitWindow SaturatedRows ChromaticFive SplitEleven LowWord.Reuse Window55
-
-open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
-variable {α Q : Type} [Fintype Q] [DecidableEq Q]
-
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 2200000 in
-theorem rebate (M : DFA α Q) (hs : M.IsSynchronizing) (a : α)
-    (size : 64≤Fintype.card Q)
-    (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
-    (e : Fin 11→Q) (c : Q→Fin 11) (ei : Function.Injective e)
-    (onto : Function.Surjective c) (entry : ∀ q,M.step q a=e (c q))
-    (v : List α) (depth : v.length≤(Fintype.card Q-11)/3+1) (bad : ¬Function.Injective (ret M e c v))
-    (earlier : ∀ u : List α,u.length<v.length → Function.Injective (ret M e c u))
-    (h : ℕ) (le : h≤2) (fee : PairIn M 10 (v.length+Fintype.card Q-7-h)) (J : ℕ)
-    (third : ¬Trans M e c (v.length-1) → ¬Two M e c (v.length-1) (v.length-1) →
-      ∀ B C : ℕ, v.length+1≤B → 4*Fintype.card Q≤C → PairIn M 3 B → PairIn M 5 C →
-      PairIn M 2 (B+C+J+Fintype.card Q)) (pos : 1≤v.length) :
-    ∃ w : List α,M.IsSynchronizingWord w ∧
-      w.length+287+19*h≤32*v.length+71*Fintype.card Q+J := by
-  let n:=Fintype.card Q
-  let d:=v.length
-  let k:=d-1
-  have lo : k<v.length:=by omega
-  let u10:=a::(v++[a])
-  have l10 : u10.length=d+2 := by simp [u10,d]
-  have r10 : (univ.image (fun q => M.evalFrom q u10)).card≤10 := by
-    let X := univ.image (ret M e c v)
-    have low : X.card≤10 := by
-      have up := X.card_le_univ
-      by_contra! fail
-      have eq : (univ.image (ret M e c v)).card=(univ : Finset (Fin 11)).card := by
-        change X.card=_
-        rw [card_univ,Fintype.card_fin]
-        rw [Fintype.card_fin] at up
-        omega
-      exact bad (by simpa [Set.injOn_univ] using card_image_iff.mp eq)
-    have sub : univ.image (fun q => M.evalFrom q u10) ⊆ X.image e := by
-      intro t ht
-      obtain ⟨q,_,rfl⟩ := mem_image.mp ht
-      refine mem_image.mpr ⟨_,mem_image_of_mem (ret M e c v) (mem_univ (c q)),?_⟩
-      rw [show u10=a::(v++[a]) from rfl,DFA.evalFrom_cons,entry,DFA.evalFrom_of_append]
-      exact (entry _).symm
-    exact (card_le_card sub).trans (card_image_le.trans low)
-  have rank : (univ.image (fun q => M.evalFrom q [a])).card≤11 := by
-    have sub : univ.image (fun q => M.evalFrom q [a]) ⊆ univ.image e := by
-      intro t ht
-      obtain ⟨q,_,rfl⟩ := mem_image.mp ht
-      exact mem_image.mpr ⟨c q,mem_univ _,(entry q).symm⟩
-    exact (card_le_card sub).trans (card_image_le.trans (by simp))
-  have p10 := fee
-  obtain ⟨u9,l9,r9⟩:=Prices56.advance M 10 _ p10 u10 r10
-  have p9 : PairIn M 9 (d+2*n-14-1*h) :=
-    SplitWindow.relax (reuse M hs [a] 9 11 8 (by decide) (by omega)
-      (by decide) (by decide) (by decide) rank _ p10) (by rw [List.length_singleton];omega)
-  obtain ⟨u8,l8,r8⟩:=Prices56.advance M 9 _ p9 u9 r9
-  have p8 : PairIn M 8 (d+3*n-19-1*h) :=
-    SplitWindow.relax (reuse M hs [a] 8 11 6 (by decide) (by omega)
-      (by decide) (by decide) (by decide) rank _ p9) (by rw [List.length_singleton];omega)
-  obtain ⟨u7,l7,r7⟩:=Prices56.advance M 8 _ p8 u8 r8
-  have p7 : PairIn M 7 (d+4*n-22-1*h) :=
-    SplitWindow.relax (reuse M hs [a] 7 11 4 (by decide) (by omega)
-      (by decide) (by decide) (by decide) rank _ p8) (by rw [List.length_singleton];omega)
-  obtain ⟨u6,l6,r6⟩:=Prices56.advance M 7 _ p7 u7 r7
-  have p6 : PairIn M 6 (d+5*n-23-1*h) :=
-    SplitWindow.relax (reuse M hs [a] 6 11 2 (by decide) (by omega)
-      (by decide) (by decide) (by decide) rank _ p7) (by rw [List.length_singleton];omega)
-  obtain ⟨u5,l5,r5⟩:=Prices56.advance M 6 _ p6 u6 r6
-  have p5 : PairIn M 5 (2*d+6*n-22-1*h) :=
-    SplitWindow.relax (reuse M hs u10 5 10 1 (by decide) (by omega)
-      (by decide) (by decide) (by decide) r10 _ p6) (by omega)
-  obtain ⟨u4,l4,r4⟩:=Prices56.advance M 5 _ p5 u5 r5
-  have p4 : PairIn M 4 (4*d+9*n-28-2*h) :=
-    SplitWindow.relax (twoWords M hs 4 (by decide) (by omega) u9 [a] r9 rank _ p5)
-      (by rw [List.length_singleton];omega)
-  obtain ⟨u3,l3,r3⟩:=Prices56.advance M 4 _ p4 u4 r4
-  have p3 : PairIn M 3 (9*d+17*n-66-5*h) :=
-    SplitWindow.relax (threeExtra M hs 3 (by decide) (by omega) u7 u10 r7 r10 _ p4) (by omega)
-  obtain ⟨u2,l2,r2⟩:=Prices56.advance M 3 _ p3 u3 r3
-  have good (w : List α) (h : w.length≤k) := earlier w (h.trans_lt lo)
-  have p2 : PairIn M 2 ((9*d+17*n-66-5*h)+(2*d+6*n-22-1*h)+J+n) := by
-    by_cases tr : Trans M e c k
-    · exact SplitWindow.relax (primeFinal M a e c entry v bad k lo good tr) (by omega)
-    by_cases chain : Two M e c k k
-    · exact SplitWindow.relax (quoteTwo M hs reach a e c ei onto entry k good tr chain
-        u10 r10 (by omega) _ _ _ _ _ p3 p5 p4 p7 p9 (by omega) (by omega)) (by omega)
-    exact third tr chain _ _ (by omega) (by omega) p3 p5
-  obtain ⟨w,wl,hw⟩:=Prices56.advance M 2 _ p2 u2 r2
-  exact ⟨w,sync_of_one M hw,by omega⟩
-
-end LongReturns.Seven56
 
 namespace LongReturns.Row56
 open Finset
@@ -8475,76 +7209,6 @@ theorem oneHole (M : DFA α Q) (hs : M.IsSynchronizing)
 end LongReturns.Row56
 
 namespace LongReturns.Window55
-open Finset OrbitWindow SplitWindow SaturatedRows
-variable {α Q : Type} [Fintype Q] [DecidableEq Q]
-
-theorem nineCell (M : DFA α Q) (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
-    (e : Fin 11 → Q) (c : Q → Fin 11) (ei : Function.Injective e) (onto : Function.Surjective c)
-    (l k : ℕ) (lk : l≤k) (size : Fintype.card Q<11+3*k+l)
-    (perm : ∀ u : List α,u.length≤k → Function.Injective (ret M e c u))
-    (multi : ¬Two M e c k k)
-    (x y : Fin 11) (ne : x≠y)
-    (fx : ∀ u : List α,u.length≤l → ret M e c u x=x)
-    (fy : ∀ u : List α,u.length≤l → ret M e c u y=y) :
-    Cell M e c l ({x,y} : Finset (Fin 11))ᶜ := by
-  have fixed (p : Fin 11) (hp : ∀ u : List α,u.length≤l → ret M e c u p=p)
-      (U : Finset (Fin 11)) (cell : Cell M e c l U) (pu : p∈U)
-      (i : Fin 11) (hi : i∈U) : i=p := by
-    obtain ⟨w,rfl⟩ := cell.2.2.2 p pu i hi
-    induction w with
-    | nil => rfl
-    | cons g w ih =>
-      have stay : (action M e c l).step p g=p := hp _ g.property
-      rw [DFA.evalFrom_cons,stay]
-      exact ih (by rwa [DFA.evalFrom_cons,stay] at hi)
-  obtain ⟨A,B,C,ca,cb,cc,cover,_,_⟩ := threeCells M reach e c ei onto l k lk size perm multi
-  obtain ⟨D,E,cd,ce,rest⟩ : ∃ D E : Finset (Fin 11),
-      Cell M e c l D ∧ Cell M e c l E ∧ (∀ i,i=x ∨ i∈D ∨ i∈E) := by
-    rcases cover x with xa|xb|xc
-    · refine ⟨B,C,cb,cc,fun i => ?_⟩
-      exact (cover i).imp_left (fixed x fx _ ca xa i)
-    · refine ⟨A,C,ca,cc,fun i => ?_⟩
-      rcases cover i with a|b|c'
-      · exact Or.inr (Or.inl a)
-      · exact Or.inl (fixed x fx _ cb xb i b)
-      · exact Or.inr (Or.inr c')
-    · refine ⟨A,B,ca,cb,fun i => ?_⟩
-      rcases cover i with a|b|c'
-      · exact Or.inr (Or.inl a)
-      · exact Or.inr (Or.inr b)
-      · exact Or.inl (fixed x fx _ cc xc i c')
-  obtain ⟨F,cf,other⟩ : ∃ F : Finset (Fin 11),
-      Cell M e c l F ∧ (∀ i,i=x ∨ i=y ∨ i∈F) := by
-    rcases rest y with h|yd|ye
-    · exact (ne h.symm).elim
-    · exact ⟨E,ce,fun i => (rest i).imp_right (fun h => h.imp_left (fixed y fy _ cd yd i))⟩
-    · refine ⟨D,cd,fun i => ?_⟩
-      rcases rest i with a|b|c'
-      · exact Or.inl a
-      · exact Or.inr (Or.inr b)
-      · exact Or.inr (Or.inl (fixed y fy _ ce ye i c'))
-  let V : Finset (Fin 11) := ({x,y} : Finset (Fin 11))ᶜ
-  have sub : V⊆F := by
-    intro i hi
-    simp only [V,mem_compl,mem_insert,mem_singleton,not_or] at hi
-    exact ((other i).resolve_left hi.1).resolve_left hi.2
-  obtain ⟨z,hz⟩ : V.Nonempty := card_pos.mp (by
-    rw [show V=({x,y} : Finset (Fin 11))ᶜ from rfl,card_compl,Fintype.card_fin,card_pair ne]
-    decide)
-  have zf := sub hz
-  simp only [V,mem_compl,mem_insert,mem_singleton,not_or] at hz
-  have eq : F=V := by
-    apply Subset.antisymm _ sub
-    intro i hi
-    simp only [V,mem_compl,mem_insert,mem_singleton,not_or]
-    exact ⟨fun ex => hz.1 (fixed x fx F cf (ex ▸ hi) z zf),
-      fun ey => hz.2 (fixed y fy F cf (ey ▸ hi) z zf)⟩
-  rw [eq] at cf
-  exact cf
-
-end LongReturns.Window55
-
-namespace LongReturns.Window55
 open Finset OrbitWindow SaturatedRows ChromaticFive SplitEleven
 open SplitWindow (inc)
 variable {α Q : Type} [Fintype Q] [DecidableEq Q]
@@ -8623,112 +7287,3825 @@ theorem starPair (M : DFA α Q) (hs : M.IsSynchronizing)
 
 end LongReturns.Window55
 
-namespace LongReturns.Seven56
-open Finset SaturatedRows OrbitWindow ChromaticFive Window54 SplitEleven Window55
-open LowWord.Reuse
-
+namespace LongReturns.Prices56
+open Finset ChromaticFive LowWord.Reuse OddCycle
+open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
 variable {α Q : Type} [Fintype Q] [DecidableEq Q]
 
-set_option maxHeartbeats 2500000 in
-theorem depths79 (M : DFA α Q) (hs : M.IsSynchronizing) (a : α)
-    (size : Fintype.card Q=79)
+set_option maxHeartbeats 3600000 in
+set_option maxRecDepth 8192 in
+theorem threeCosts (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 11≤Fintype.card Q)
+    (b u10 u9 : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤11)
+    (r10 : (univ.image (fun q => M.evalFrom q u10)).card≤10)
+    (r9 : (univ.image (fun q => M.evalFrom q u9)).card≤9)
+    (C : ℕ) (p10 : PairIn M 10 C) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+234≤41*b.length+8*u10.length+6*u9.length+54*Fintype.card Q+13*C := by
+  have p9:=reuse M hs b 9 11 8 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p10
+  obtain ⟨u8,l8,r8⟩:=advance M 9 _ p9 u9 r9
+  have p8:=reuse M hs b 8 11 6 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p9
+  obtain ⟨u7,l7,r7⟩:=advance M 8 _ p8 u8 r8
+  have p7:=reuse M hs b 7 11 4 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p8
+  obtain ⟨u6,l6,r6⟩:=advance M 7 _ p7 u7 r7
+  have p6:=reuse M hs b 6 11 2 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p7
+  obtain ⟨u5,l5,r5⟩:=advance M 6 _ p6 u6 r6
+  have p5:=reuse M hs u10 5 10 1 (by decide) (by omega)
+    (by decide) (by decide) (by decide) r10 _ p6
+  obtain ⟨u4,l4,r4⟩:=advance M 5 _ p5 u5 r5
+  have p4:=Seven56.twoWords M hs 4 (by decide) (by omega) u9 b
+    (by omega) (by omega) _ p5
+  obtain ⟨u3,l3,r3⟩:=advance M 4 _ p4 u4 r4
+  have p3:=Seven56.threeExtra M hs 3 (by decide) (by omega) u7 u10
+    (by omega) (by omega) _ p4
+  obtain ⟨u2,l2,r2⟩:=advance M 3 _ p3 u3 r3
+  have c3:=fourPaint M _ p3
+  have c5:=globalStep M 4 _ _ (by decide) c3 p5
+  have c7:=Palette55.step M hs b 7 11 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c5
+  have c9:=Palette55.step M hs b 9 11 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c7
+  have p2:=AffinePrices.payRank M hs u10 10 _ (by omega) (by omega) c9
+  obtain ⟨w,wl,hw⟩:=advance M 2 _ p2 u2 r2
+  exact ⟨w,sync_of_one M hw,by omega⟩
+theorem withTen56 (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 11≤Fintype.card Q)
+    (b u : List α) (rb : (univ.image (fun q => M.evalFrom q b)).card≤11)
+    (ru : (univ.image (fun q => M.evalFrom q u)).card≤10)
+    (C : ℕ) (p : PairIn M 10 C) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+234≤41*b.length+14*u.length+54*Fintype.card Q+19*C := by
+  obtain ⟨z,zl,rz⟩:=advance M 10 _ p u ru
+  obtain ⟨w,hw,wl⟩:=threeCosts M hs ge b u z rb ru rz _ p
+  exact ⟨w,hw,by omega⟩
+
+end LongReturns.Prices56
+
+namespace LongReturns.Window55
+open Finset OrbitWindow SplitWindow SaturatedRows
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+
+set_option maxHeartbeats 1600000 in
+theorem pairCells (M : DFA α Q) (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
+    (e : Fin 11 → Q) (c : Q → Fin 11) (ei : Function.Injective e) (onto : Function.Surjective c)
+    (l k : ℕ) (lk : l≤k) (size : Fintype.card Q<11+4*k+l)
+    (perm : ∀ u : List α,u.length≤k → Function.Injective (ret M e c u))
+    (x y : Fin 11) (ne : x≠y) (fx : ∀ u : List α,u.length≤l → ret M e c u x=x)
+    (st : Invar M e c k {x,y})
+    (no : ¬Cell M e c k ({x,y} : Finset (Fin 11))ᶜ) :
+    ∃ A C : Finset (Fin 11), Cell M e c k A ∧ Cell M e c k C ∧
+      A.card+C.card=9 ∧ Disjoint A C ∧ A ∪ C=({x,y} : Finset (Fin 11))ᶜ := by
+  classical
+  let B : Finset (Fin 11):={x,y}
+  let S:=Bᶜ
+  have bc : B.card=2:=card_pair ne
+  have sc : S.card=9:=by rw [show S=Bᶜ from rfl,card_compl,Fintype.card_fin,bc]
+  have bp : B≠univ := by intro eq;rw [eq,card_univ,Fintype.card_fin] at bc;omega
+  have ss : Invar M e c l {x} := by
+    intro u ul i
+    simp only [mem_singleton]
+    exact ⟨fun h => perm _ (ul.trans lk) (h.trans (fx u ul).symm),fun h => h ▸ fx u ul⟩
+  have sub : ({x} : Finset (Fin 11))⊂B := by
+    refine ⟨singleton_subset_iff.mpr (mem_insert_self _ _),?_⟩
+    intro h
+    have b:=card_le_card h
+    rw [bc,card_singleton] at b
+    omega
+  have price : B.card+k+l≤(pool c B).card := by
+    by_contra! t
+    exact no_split M reach e c ei onto l k lk B {x} (singleton_nonempty _) sub bp st ss t
+  have cap : (pool c S).card < S.card+3*k := by
+    have eq : pool c S=(pool c B)ᶜ := by ext q;simp [pool,S]
+    rw [eq,card_compl]
+    omega
+  have sn : S.Nonempty:=card_pos.mp (by omega)
+  have sp : S≠univ:=by intro eq;rw [eq,card_univ,Fintype.card_fin] at sc;omega
+  have si : Invar M e c k S := by
+    intro w wl t
+    simp only [S,mem_compl,B,st w wl t]
+  have miss : ¬∀ i∈S,∀ j∈S,∃ w : List (Letter α k),(action M e c k).evalFrom i w=j :=
+    fun all => no ⟨sn,sp,si,all⟩
+  push Not at miss
+  obtain ⟨i,hi,j,hj,miss⟩:=miss
+  let D:=action M e c k
+  let A:=univ.filter (fun t => ∃ w : List (Letter α k), D.evalFrom i w=t)
+  have ai : i∈A:=mem_filter.mpr ⟨mem_univ _,[],rfl⟩
+  have aj : j∉A:=by
+    intro h
+    obtain ⟨w,eq⟩:=(mem_filter.mp h).2
+    exact miss w eq
+  have asub : A⊆S := by
+    intro t ht
+    obtain ⟨w,rfl⟩:=(mem_filter.mp ht).2
+    clear ht
+    induction w using List.reverseRecOn with
+    | nil => exact hi
+    | append_singleton w g ih =>
+      rw [DFA.evalFrom_of_append]
+      exact (si g.val g.property _).mpr ih
+  have ast : Invar M e c k A := by
+    apply OrbitWindow.reflect M e c k k le_rfl perm
+    intro t ht g _
+    obtain ⟨w,rfl⟩:=(mem_filter.mp ht).2
+    exact mem_filter.mpr ⟨mem_univ _,w++[g],by rw [DFA.evalFrom_of_append];rfl⟩
+  let C:=S\A
+  have cst : Invar M e c k C:=by
+    intro u ul t
+    simp only [C,mem_sdiff,si u ul t,ast u ul t]
+  have an : A.Nonempty:=⟨i,ai⟩
+  have cn : C.Nonempty:=⟨j,mem_sdiff.mpr ⟨hj,aj⟩⟩
+  have ap : A≠univ:=fun eq => aj (eq ▸ mem_univ _)
+  have cp : C≠univ:=fun eq => (mem_sdiff.mp (show i∈C from eq ▸ mem_univ _)).2 ai
+  have lab : A.card+C.card=S.card :=
+    (Nat.add_comm _ _).trans (by rw [show C=S\A from rfl,card_sdiff_of_subset asub,Nat.sub_add_cancel (card_le_card asub)])
+  have pools : (pool c A).card+(pool c C).card=(pool c S).card := by
+    have pc : pool c C=pool c S\pool c A:=by ext q;simp [pool,C]
+    have ps : pool c A⊆pool c S := fun q h =>
+      mem_filter.mpr ⟨mem_univ _,asub (mem_filter.mp h).2⟩
+    rw [Nat.add_comm,pc,card_sdiff_of_subset ps,Nat.sub_add_cancel (card_le_card ps)]
+  have pa:=grow M reach e c ei onto A an ap k ast
+  have pc:=grow M reach e c ei onto C cn cp k cst
+  refine ⟨A,C,⟨an,ap,ast,tightOrbit M reach e c ei onto k k le_rfl perm A ap ast (by omega)⟩,
+    ⟨cn,cp,cst,tightOrbit M reach e c ei onto k k le_rfl perm C cp cst (by omega)⟩,
+    lab.trans sc,disjoint_left.mpr (fun _ h z => (mem_sdiff.mp z).2 h),?_⟩
+  exact union_sdiff_of_subset asub
+
+end LongReturns.Window55
+
+namespace LongReturns.SplitWindow
+open Finset OrbitWindow SaturatedRows
+variable {α Q I : Type} [Fintype Q] [DecidableEq Q] [Fintype I] [DecidableEq I]
+
+omit [Fintype I] [DecidableEq Q] in
+theorem ballInside (M : DFA α Q) (e : I→Q) (c : Q→I) (k : ℕ)
+    {X : Finset I} (xi : Invar M e c k X) :
+    ball M e X k⊆pool c X := by
+  intro q h
+  obtain ⟨i,hi,w,wl,rfl⟩:=(ball_mem _ _ _ _ _).mp h
+  exact mem_filter.mpr ⟨mem_univ _,(xi w wl i).mpr hi⟩
+
+omit [DecidableEq Q] in
+theorem ballProper (M : DFA α Q) (e : I→Q) (c : Q→I)
+    (onto : Function.Surjective c) (k : ℕ)
+    {X : Finset I} (xp : X≠univ) (xi : Invar M e c k X) :
+    ball M e X k≠univ := by
+  obtain ⟨i,out⟩ : ∃ i,i∉X := by by_contra! all;exact xp (eq_univ_of_forall all)
+  obtain ⟨q,eq⟩ := onto i
+  intro all
+  have p:=ballInside M e c k xi (show q∈ball M e X k from all ▸ mem_univ _)
+  exact out (eq ▸ (mem_filter.mp p).2)
+
+theorem growBall (M : DFA α Q) (reach : ∀ x y,∃ w : List α,M.evalFrom x w=y)
+    (e : I→Q) (c : Q→I) (ei : Function.Injective e) (onto : Function.Surjective c)
+    (k : ℕ) (X : Finset I) (xn : X.Nonempty) (xp : X≠univ) (xi : Invar M e c k X) :
+    X.card+k≤(ball M e X k).card := by
+  have g:=short_ball M reach (X.image e) (ball M e X k) (xn.image _) (ballProper M e c onto k xp xi) k (by
+    intro q hq w wl
+    obtain ⟨i,hi,rfl⟩:=mem_image.mp hq
+    exact (ball_mem _ _ _ _ _).mpr ⟨i,hi,w,wl,rfl⟩)
+  rwa [card_image_of_injective _ ei] at g
+
+omit [Fintype I] in
+theorem ballSum (M : DFA α Q) (e : I→Q) (c : Q→I) (k : ℕ)
+    {X Y Z : Finset I} (xi : Invar M e c k X) (yi : Invar M e c k Y)
+    (dis : Disjoint X Y) (un : X∪Y=Z) :
+    (ball M e X k).card+(ball M e Y k).card=(ball M e Z k).card := by
+  have d : Disjoint (ball M e X k) (ball M e Y k) := by
+    apply disjoint_left.mpr
+    intro q x y
+    exact disjoint_left.mp dis (mem_filter.mp (ballInside M e c k xi x)).2
+      (mem_filter.mp (ballInside M e c k yi y)).2
+  rw [←card_union_of_disjoint d]
+  congr 1
+  ext q
+  rw [mem_union,ball_mem,ball_mem,ball_mem,←un]
+  constructor
+  · rintro (⟨i,h,w⟩|⟨i,h,w⟩)
+    · exact ⟨i,mem_union.mpr (.inl h),w⟩
+    exact ⟨i,mem_union.mpr (.inr h),w⟩
+  rintro ⟨i,h,w⟩
+  rcases mem_union.mp h with x|y
+  · exact Or.inl ⟨i,x,w⟩
+  exact Or.inr ⟨i,y,w⟩
+
+omit [DecidableEq Q] in
+theorem growAgain (M : DFA α Q) (reach : ∀ x y,∃ w : List α,M.evalFrom x w=y)
+    (e : I→Q) (c : Q→I) (onto : Function.Surjective c)
+    (l k : ℕ) (lk : l≤k) (X : Finset I) (xn : X.Nonempty) (xp : X≠univ)
+    (xi : Invar M e c k X) :
+    (ball M e X l).card+(k-l)≤(ball M e X k).card := by
+  have bn : (ball M e X l).Nonempty := by
+    obtain ⟨i,h⟩:=xn
+    exact ⟨e i,(ball_mem _ _ _ _ _).mpr ⟨i,h,[],by simp,rfl⟩⟩
+  apply short_ball M reach (ball M e X l) _ bn (ballProper M e c onto k xp xi)
+  intro q hq u ul
+  obtain ⟨i,hi,w,wl,rfl⟩:=(ball_mem _ _ _ _ _).mp hq
+  exact (ball_mem _ _ _ _ _).mpr ⟨i,hi,w++u,by simp;omega,DFA.evalFrom_of_append _ _ _ _⟩
+
+theorem cutCapacity (M : DFA α Q) (reach : ∀ x y,∃ w : List α,M.evalFrom x w=y)
+    (e : I→Q) (c : Q→I) (onto : Function.Surjective c)
+    (k H : ℕ) (kh : k≤H) (perm : ∀ w : List α,w.length≤k → Function.Injective (ret M e c w))
+    (X : Finset I) (xn : X.Nonempty) (xp : X≠univ)
+    (closed : ∀ i∈X,∀ w : List α,w.length≤H → ret M e c w i∈X) :
+    (ball M e univ k).card+(H-k)≤Fintype.card Q := by
+  have xi : Invar M e c k X := by
+    apply OrbitWindow.reflect M e c k k le_rfl perm
+    exact fun i h g _ => closed i h g.val (g.property.trans kh)
+  have yi : Invar M e c k Xᶜ := by intro w wl i;simp only [mem_compl,xi w wl i]
+  have total:=ballSum M e c k xi yi disjoint_compl_right (union_compl X)
+  have rest:=card_le_card (ballInside M e c k yi)
+  have eq : pool c Xᶜ=(pool c X)ᶜ := by ext q;simp [pool]
+  rw [eq,card_compl] at rest
+  have bn : (ball M e X k).Nonempty := by
+    obtain ⟨i,h⟩:=xn
+    exact ⟨e i,(ball_mem _ _ _ _ _).mpr ⟨i,h,[],by simp,rfl⟩⟩
+  have pp : pool c X≠univ := by
+    obtain ⟨i,out⟩ : ∃ i,i∉X := by by_contra! all;exact xp (eq_univ_of_forall all)
+    obtain ⟨q,eq⟩ := onto i
+    intro all
+    exact out (eq ▸ (mem_filter.mp (show q∈pool c X from all ▸ mem_univ _)).2)
+  have ext:=short_ball M reach (ball M e X k) (pool c X) bn pp (H-k) (by
+    intro q hq u ul
+    obtain ⟨i,hi,w,wl,rfl⟩:=(ball_mem _ _ _ _ _).mp hq
+    refine mem_filter.mpr ⟨mem_univ _,?_⟩
+    simpa [ret,SaturatedRows.row,DFA.evalFrom_of_append] using closed i hi (w++u) (by simp;omega))
+  have cap:=(pool c X).card_le_univ
+  omega
+
+end LongReturns.SplitWindow
+
+namespace LongReturns.Window55
+open Finset OrbitWindow SplitWindow SaturatedRows
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+
+private def PieceQuotientExit (M : DFA α Q) (e : Fin 11 → Q) (c : Q → Fin 11) (k : ℕ)
+    (S : Finset (Fin 11)) := S.Nonempty ∧ S≠univ ∧ Invar M e c k S
+
+omit [Fintype Q] [DecidableEq Q] in
+private theorem breakPieceQuotientExit (M : DFA α Q) (e : Fin 11 → Q) (c : Q → Fin 11)
+    (k : ℕ) (perm : ∀ u : List α,u.length≤k → Function.Injective (ret M e c u))
+    (S : Finset (Fin 11)) (ps : PieceQuotientExit M e c k S) (no : ¬Cell M e c k S) :
+    ∃ A C : Finset (Fin 11), PieceQuotientExit M e c k A ∧ PieceQuotientExit M e c k C ∧
+      A.card+C.card=S.card ∧
+      Disjoint A C ∧ A ∪ C=S := by
+  classical
+  obtain ⟨sn,sp,si⟩:=ps
+  have miss : ¬∀ i∈S,∀ j∈S,∃ w : List (Letter α k),(action M e c k).evalFrom i w=j :=
+    fun all => no ⟨sn,sp,si,all⟩
+  push Not at miss
+  obtain ⟨i,hi,j,hj,miss⟩:=miss
+  let D:=action M e c k
+  let A:=univ.filter (fun t => ∃ w : List (Letter α k), D.evalFrom i w=t)
+  have ai : i∈A:=mem_filter.mpr ⟨mem_univ _,[],rfl⟩
+  have aj : j∉A:=by
+    intro h
+    obtain ⟨w,eq⟩:=(mem_filter.mp h).2
+    exact miss w eq
+  have asub : A⊆S := by
+    intro t ht
+    obtain ⟨w,rfl⟩:=(mem_filter.mp ht).2
+    clear ht
+    induction w using List.reverseRecOn with
+    | nil => exact hi
+    | append_singleton w g ih =>
+      rw [DFA.evalFrom_of_append]
+      exact (si g.val g.property _).mpr ih
+  have ast : Invar M e c k A := by
+    apply OrbitWindow.reflect M e c k k le_rfl perm
+    intro t ht g _
+    obtain ⟨w,rfl⟩:=(mem_filter.mp ht).2
+    exact mem_filter.mpr ⟨mem_univ _,w++[g],by rw [DFA.evalFrom_of_append];rfl⟩
+  let C:=S\A
+  have cst : Invar M e c k C:=by
+    intro u ul t
+    simp only [C,mem_sdiff,si u ul t,ast u ul t]
+  have an : A.Nonempty:=⟨i,ai⟩
+  have cn : C.Nonempty:=⟨j,mem_sdiff.mpr ⟨hj,aj⟩⟩
+  have ap : A≠univ:=fun eq => aj (eq ▸ mem_univ _)
+  have cp : C≠univ:=fun eq => (mem_sdiff.mp (show i∈C from eq ▸ mem_univ _)).2 ai
+  have lab : A.card+C.card=S.card :=
+    (Nat.add_comm _ _).trans (by rw [show C=S\A from rfl,card_sdiff_of_subset asub,Nat.sub_add_cancel (card_le_card asub)])
+  exact ⟨A,C,⟨an,ap,ast⟩,⟨cn,cp,cst⟩,lab,disjoint_left.mpr (fun _ h z => (mem_sdiff.mp z).2 h),
+    union_sdiff_of_subset asub⟩
+
+private theorem pricePiece (M : DFA α Q) (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
+    (e : Fin 11 → Q) (c : Q → Fin 11) (ei : Function.Injective e) (onto : Function.Surjective c)
+    (k : ℕ) (perm : ∀ u : List α,u.length≤k → Function.Injective (ret M e c u))
+    (S : Finset (Fin 11)) (ps : PieceQuotientExit M e c k S)
+    (bound : (ball M e S k).card<S.card+2*k) :
+    Cell M e c k S := by
+  by_contra no
+  obtain ⟨A,C,pa,pc,sz,dis,un⟩:=breakPieceQuotientExit M e c k perm S ps no
+  have balls:=ballSum M e c k pa.2.2 pc.2.2 dis un
+  have ga:=growBall M reach e c ei onto k A pa.1 pa.2.1 pa.2.2
+  have gc:=growBall M reach e c ei onto k C pc.1 pc.2.1 pc.2.2
+  omega
+
+set_option maxHeartbeats 1600000 in
+theorem pairOrAll (M : DFA α Q) (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
+    (e : Fin 11 → Q) (c : Q → Fin 11) (ei : Function.Injective e) (onto : Function.Surjective c)
+    (l k H : ℕ) (lk : l≤k) (kh : k≤H) (size : Fintype.card Q<11+3*k+l+H)
+    (perm : ∀ u : List α,u.length≤k → Function.Injective (ret M e c u))
+    (x y : Fin 11) (ne : x≠y) (fx : ∀ u : List α,u.length≤l → ret M e c u x=x)
+    (st : Invar M e c k {x,y})
+    (no : ¬Cell M e c k ({x,y} : Finset (Fin 11))ᶜ) :
+    (∃ A C : Finset (Fin 11), Cell M e c k A ∧ Cell M e c k C ∧
+      A.card+C.card=9 ∧ Disjoint A C ∧ A ∪ C=({x,y} : Finset (Fin 11))ᶜ) ∨
+    (∀ U : Finset (Fin 11),U.Nonempty → U≠univ →
+      ∃ i∈U,∃ u : List α,u.length≤H ∧ ret M e c u i∉U) := by
+  classical
+  let B : Finset (Fin 11):={x,y}
+  let S:=Bᶜ
+  have bc : B.card=2:=card_pair ne
+  have sc : S.card=9:=by rw [show S=Bᶜ from rfl,card_compl,Fintype.card_fin,bc]
+  have bp : B≠univ := by intro eq;rw [eq,card_univ,Fintype.card_fin] at bc;omega
+  have ss : Invar M e c l {x} := by
+    intro u ul i
+    simp only [mem_singleton]
+    exact ⟨fun h => perm _ (ul.trans lk) (h.trans (fx u ul).symm),fun h => h ▸ fx u ul⟩
+  have sn : S.Nonempty:=card_pos.mp (by omega)
+  have sp : S≠univ:=by intro eq;rw [eq,card_univ,Fintype.card_fin] at sc;omega
+  have si : Invar M e c k S := by
+    intro w wl t
+    simp only [S,mem_compl,B,st w wl t]
+
+  have sy : Invar M e c l {y} := by
+    have eq : ({y} : Finset (Fin 11))=B\{x} := by
+      ext i
+      simp only [B,mem_insert,mem_singleton,mem_sdiff]
+      grind
+    rw [eq]
+    intro u ul i
+    simp only [mem_sdiff,ss u ul i,B,st u (ul.trans lk) i]
+  have price : B.card+k+l≤(ball M e B k).card := by
+    have op (i : Fin 11) : ({i} : Finset (Fin 11))≠univ:=by
+      intro eq
+      have h:=congrArg Finset.card eq
+      rw [card_singleton,card_univ,Fintype.card_fin] at h
+      omega
+    have gx:=growBall M reach e c ei onto l {x} (singleton_nonempty _) (op _) ss
+    have gy:=growBall M reach e c ei onto l {y} (singleton_nonempty _) (op _) sy
+    rw [card_singleton] at gx gy
+    have gxy:=ballSum M e c l ss sy (by simp [ne]) (show ({x}:Finset (Fin 11))∪{y}=B by simp [B])
+    have bg:=growAgain M reach e c onto l k lk B ⟨x,mem_insert_self _ _⟩ bp st
+    omega
+  by_cases cap : (ball M e S k).card<S.card+3*k
+  · left
+    obtain ⟨A,C,pa,pc,sz,dis,un⟩:=breakPieceQuotientExit M e c k perm S ⟨sn,sp,si⟩ no
+    have balls:=ballSum M e c k pa.2.2 pc.2.2 dis un
+    have ga:=growBall M reach e c ei onto k A pa.1 pa.2.1 pa.2.2
+    have gc:=growBall M reach e c ei onto k C pc.1 pc.2.1 pc.2.2
+    exact ⟨A,C,pricePiece M reach e c ei onto k perm A pa (by omega),
+      pricePiece M reach e c ei onto k perm C pc (by omega),sz.trans sc,dis,un⟩
+  right
+  intro U un up
+  by_contra! bad
+  have bound:=cutCapacity M reach e c onto k H kh perm U un up bad
+  have total : (ball M e B k).card+(ball M e S k).card=(ball M e univ k).card:=
+    ballSum M e c k st si disjoint_compl_right (union_compl B)
+  omega
+end LongReturns.Window55
+
+namespace LongReturns.Window57
+open Finset OrbitWindow SaturatedRows ChromaticFive SplitEleven
+variable {α Q : Type}
+
+private theorem kernel (p f : I→I) (x y : I) (ne : x≠y) (hit : p x=p y)
+    (vr : (univ.image p).card=10)
+    (pres : ∀ z∈({x,y}:Finset I),∃ z'∈({x,y}:Finset I),
+      (univ.erase z).image f=univ.erase z') :
+    ∀ i j,p (f i)=p (f j) → p i=p j := by
+  have all (z : I) (hz : z∈({x,y}:Finset I)) : (univ.erase z).image p=univ.image p := by
+    apply Subset.antisymm (image_mono p (erase_subset _ _))
+    intro i hi
+    obtain ⟨a,_,rfl⟩:=mem_image.mp hi
+    by_cases equal : a=z
+    · subst a
+      rcases mem_insert.mp hz with h|h
+      · rw [h]
+        exact mem_image.mpr ⟨y,mem_erase.mpr ⟨ne.symm,mem_univ _⟩,hit.symm⟩
+      rw [mem_singleton.mp h]
+      exact mem_image.mpr ⟨x,mem_erase.mpr ⟨ne,mem_univ _⟩,hit⟩
+    exact mem_image.mpr ⟨a,mem_erase.mpr ⟨equal,mem_univ _⟩,rfl⟩
+  have inj (z : I) (hz : z∈({x,y}:Finset I)) :
+      Set.InjOn (p ∘ f) (↑(univ.erase z) : Set I) := by
+    obtain ⟨z',zh,eq⟩:=pres z hz
+    apply card_image_iff.mp
+    rw [←image_image,eq,all z' zh,vr,card_erase_of_mem (mem_univ _),card_univ,Fintype.card_fin]
+  intro i j eq
+  have aux (z : I) (hz : z∈({x,y}:Finset I)) (a : i≠z) (b : j≠z) : p i=p j :=
+    congrArg p (inj z hz (mem_erase.mpr ⟨a,mem_univ _⟩) (mem_erase.mpr ⟨b,mem_univ _⟩) eq)
+  by_cases ix : i=x
+  · by_cases jy : j=y
+    · rw [ix,jy,hit]
+    exact aux y (by simp) (ix.symm ▸ ne) jy
+  by_cases jx : j=x
+  · by_cases iy : i=y
+    · rw [iy,jx,hit]
+    exact aux y (by simp) iy (jx.symm ▸ ne)
+  exact aux x (by simp) ix jx
+
+set_option maxHeartbeats 1400000 in
+theorem moveHole (M : DFA α Q) (a : α) (e : I→Q) (c : Q→I)
+    (entry : ∀ q,M.step q a=e (c q)) (p : I→I)
+    (x y : I) (ne : x≠y) (hit : p x=p y)
+    (vr : (univ.image p).card=10) (H : ℕ)
+    (pres : ∀ u : List α,u.length≤H → ∀ z∈({x,y}:Finset I),
+      ∃ z'∈({x,y}:Finset I), (univ.erase z).image (ret M e c u)=univ.erase z')
+    (exit : ∀ U : Finset I,U.Nonempty → U≠univ → (x∈U ↔ y∈U) →
+      ∃ i∈U,∃ u : List α,u.length≤H ∧ ret M e c u i∉U)
+    (r : Fin 9→Q) (K : Finset I) (kc : K.card=2) :
+    ∃ w : List α,w.length≤2*(H+1) ∧ ∃ j∈univ.image p,j∉K ∧
+      ∀ i : Fin 9,p (c (M.evalFrom (r i) w))≠j := by
+  classical
+  let holes (m : ℕ):=(univ.image p).filter (fun j =>
+    ∃ w : List α,w.length≤ m ∧ ∀ i : Fin 9,p (c (M.evalFrom (r i) w))≠j)
+  have initial : 0<(holes 0).card := by
+    let Y:=univ.image (fun i => p (c (r i)))
+    have card : Y.card≤9:=card_image_le.trans (by simp)
+    have sub : ¬univ.image p⊆Y:=fun h => by have := card_le_card h;omega
+    obtain ⟨z,mem,out⟩:=not_subset.mp sub
+    apply card_pos.mpr
+    refine ⟨z,mem_filter.mpr ⟨mem,[],by simp,?_⟩⟩
+    intro i eq
+    apply out
+    exact mem_image.mpr ⟨i,mem_univ _,eq⟩
+  have grow (m : ℕ) (low : 0<(holes m).card) (small : (holes m).card≤2) :
+      (holes m).card<(holes (m+(H+1))).card := by
+    let U:=univ.filter (fun i => p i∈holes m)
+    have uf (i : I) : i∈U ↔ p i∈holes m := by simp [U]
+    have pos : U.Nonempty := by
+      obtain ⟨z,hz⟩:=card_pos.mp low
+      obtain ⟨i,_,eq⟩:=mem_image.mp (mem_filter.mp hz).1
+      exact ⟨i,(uf _).mpr (eq.symm ▸ hz)⟩
+    have proper : U≠univ := by
+      intro full
+      have sub : univ.image p⊆holes m := by
+        intro j hj
+        obtain ⟨i,_,rfl⟩:=mem_image.mp hj
+        exact (uf _).mp (full ▸ mem_univ _)
+      have := card_le_card sub
+      omega
+    obtain ⟨i,hu,u,ul,out⟩:=exit U pos proper (by rw [uf,uf,hit])
+    obtain ⟨_,w,wl,absent⟩:=mem_filter.mp ((uf _).mp hu)
+    apply card_lt_card
+    constructor
+    · intro z hz
+      obtain ⟨mem,v,vl,off⟩:=mem_filter.mp hz
+      exact mem_filter.mpr ⟨mem,v,by omega,off⟩
+    intro back
+    apply out
+    apply (uf _).mpr
+    apply back
+    refine mem_filter.mpr ⟨mem_image_of_mem _ (mem_univ _),w++(a::u),by simp;omega,?_⟩
+    intro j eq
+    rw [DFA.evalFrom_of_append,DFA.evalFrom_cons,entry] at eq
+    exact absent j (kernel p (ret M e c u) x y ne hit vr (pres u ul) _ i eq)
+  by_contra! no
+  have small (m : ℕ) (bound : m≤2*(H+1)) : (holes m).card≤2 := by
+    rw [←kc]
+    apply card_le_card
+    intro j hj
+    obtain ⟨ok,w,wl,miss⟩:=mem_filter.mp hj
+    by_contra outside
+    obtain ⟨i,eq⟩:=no w (wl.trans bound) j ok outside
+    exact miss i eq
+  have a1:=grow 0 initial (small 0 (by omega))
+  rw [zero_add] at a1
+  have a2:=grow (H+1) (by omega) (small _ (by omega))
+  have := small ((H+1)+(H+1)) (by omega)
+  omega
+
+end LongReturns.Window57
+
+namespace LongReturns.Window57
+open Finset OrbitWindow SaturatedRows ChromaticFive SplitEleven
+variable {α Q : Type}
+
+set_option maxHeartbeats 1200000 in
+theorem quotient9 (M : DFA α Q) (a : α) (e : I→Q) (c : Q→I)
+    (ei : Function.Injective e) (entry : ∀ q,M.step q a=e (c q))
+    (v : List α) (x y : I) (ne : x≠y) (hit : ret M e c v x=ret M e c v y)
+    (vr : (univ.image (ret M e c v)).card=10) (H : ℕ)
+    (pres : ∀ u : List α,u.length≤H → ∀ z∈({x,y}:Finset I),
+      ∃ z'∈({x,y}:Finset I), (univ.erase z).image (ret M e c u)=univ.erase z')
+    (exit : ∀ U : Finset I,U.Nonempty → U≠univ → (x∈U ↔ y∈U) →
+      ∃ i∈U,∃ u : List α,u.length≤H ∧ ret M e c u i∉U)
+    (C : ℕ) (p10 : PairIn M 10 C) :
+    PairIn M 9 (C+v.length+2+2*(H+1)) := by
+  let p:=ret M e c v
+  let J:=univ.image p
+  have jc : J.card=10:=vr
+  let f : Fin 10 ≃ J := (Fintype.equivFinOfCardEq (by rw [Fintype.card_coe,jc])).symm
+  obtain ⟨s,t,st,z,zl,eq⟩:=p10 (fun i => e (f i).val)
+    (fun _ _ he => f.injective (Subtype.ext (ei he)))
+  let K:Finset I:={(f s).val,(f t).val}
+  have kc : K.card=2:=card_pair (fun h => st (f.injective (Subtype.ext h)))
+  intro r _
+  obtain ⟨w,wl,j,hj,absent,miss⟩:=moveHole M a e c entry p x y ne hit vr H pres exit r K kc
+  let b:=w++(a::(v++[a]))
+  have bl : b.length≤v.length+2+2*(H+1):=by simp [b];omega
+  let g (i : Fin 9):=p (c (M.evalFrom (r i) w))
+  have gate (i : Fin 9) : M.evalFrom (r i) b=e (g i) := by
+    rw [show b=w++(a::(v++[a])) from rfl,DFA.evalFrom_of_append,DFA.evalFrom_cons,entry,
+      DFA.evalFrom_of_append]
+    exact entry _
+  by_cases inj : Function.Injective g
+  swap
+  · unfold Function.Injective at inj
+    push Not at inj
+    obtain ⟨i,h,eff,neq⟩:=inj
+    exact ⟨i,h,neq,b,by omega,by rw [gate,gate,eff]⟩
+  have all : univ.image g=J.erase j := by
+    apply eq_of_subset_of_card_le
+    · intro a ha
+      obtain ⟨i,_,rfl⟩:=mem_image.mp ha
+      exact mem_erase.mpr ⟨miss i,mem_image_of_mem p (mem_univ _)⟩
+    rw [card_erase_of_mem (show j∈J from hj),jc,card_image_of_injective _ inj,card_univ,Fintype.card_fin]
+  have cover (u : Fin 10) (hu : (f u).val∈K) : ∃ i,g i=(f u).val := by
+    have member : (f u).val∈J.erase j:=mem_erase.mpr ⟨fun e => absent (e ▸ hu),(f u).property⟩
+    rw [←all] at member
+    obtain ⟨i,_,h⟩:=mem_image.mp member
+    exact ⟨i,h⟩
+  obtain ⟨i,hi⟩:=cover s (by simp [K])
+  obtain ⟨h,hh⟩:=cover t (by simp [K])
+  have ih : i≠h:=fun e => st (f.injective (Subtype.ext
+    (hi.symm.trans ((congrArg g e).trans hh))))
+  refine ⟨i,h,ih,b++z,by rw [List.length_append];omega,?_⟩
+  rw [DFA.evalFrom_of_append _ _ b z,DFA.evalFrom_of_append _ _ b z,gate,gate,hi,hh]
+  exact eq
+
+end LongReturns.Window57
+
+namespace LongReturns.Window57
+open Finset OrbitWindow SaturatedRows ChromaticFive SplitEleven Window55 Row56
+open SplitWindow (Invar)
+variable {α Q : Type}
+
+set_option maxHeartbeats 1500000 in
+theorem allPres (M : DFA α Q) (a : α) (e : I→Q) (c : Q→I)
+    (entry : ∀ q,M.step q a=e (c q))
+    (v : List α) (x y : I) (ne : x≠y) (hit : ret M e c v x=ret M e c v y)
+    (H₀ H L : ℕ) (hl : H₀+H+1≤L)
+    (exit : ∀ U : Finset I,U.Nonempty → U≠univ →
+      ∃ i∈U,∃ u : List α,u.length≤H₀ ∧ ret M e c u i∉U)
+    (fail : ¬PairIn M 10 (L+v.length+3)) :
+    (univ.image (ret M e c v)).card=10 ∧
+    (∀ u : List α,u.length≤H → ∀ z∈({x,y}:Finset I),
+      ∃ z'∈({x,y}:Finset I), (univ.erase z).image (ret M e c u)=univ.erase z') := by
+  have qi : Fintype.card I=11:=Fintype.card_fin _
+  have bad : ¬PairIn M (Fintype.card I-1) (L+v.length+3):= by rw [qi]; exact fail
+  obtain ⟨X,xc,inj,avoid⟩:=fullExcept M a e c entry v L (by omega) bad
+  have vr : (univ.image (ret M e c v)).card=10 := by
+    have lower:=card_le_card (image_mono (ret M e c v) (subset_univ X))
+    rw [card_image_iff.mpr inj] at lower
+    have upper:=(univ.image (ret M e c v)).card_le_univ
+    have lt : (univ.image (ret M e c v)).card≠(univ:Finset I).card:=by
+      intro eq
+      exact ne ((card_image_iff.mp eq) (mem_univ _) (mem_univ _) hit)
+    rw [card_univ] at lt
+    omega
+  have test (w : List α) (wl : w.length≤L) :
+      X.image (ret M e c w)=univ.erase x ∨ X.image (ret M e c w)=univ.erase y := by
+    have ⟨wi,ok⟩:=avoid w wl
+    have sz : (X.image (ret M e c w)).card+1=Fintype.card I:=
+      (congrArg (· + 1) (card_image_iff.mpr wi)).trans xc
+    exact omits ne _ hit _ sz ok
+  have xn : X.Nonempty:=card_pos.mp (by omega)
+  have xp : X≠univ:=by intro eq;rw [eq,card_univ] at xc;omega
+  obtain ⟨i,hi,w,wl,out⟩:=exit X xn xp
+  have diff : X≠X.image (ret M e c w) := by
+    intro same
+    exact out (same ▸ mem_image_of_mem (ret M e c w) hi)
+  have both (z : I) (hz : z∈({x,y}:Finset I)) :
+      X=univ.erase z ∨ X.image (ret M e c w)=univ.erase z := by
+    have init:=omits ne _ hit X xc inj
+    have dest:=test w (by omega)
+    simp only [mem_insert,mem_singleton] at hz
+    grind
+  refine ⟨vr,?_⟩
+  intro u ul z hz
+  have ch : (univ.erase z).image (ret M e c u)=univ.erase x ∨
+      (univ.erase z).image (ret M e c u)=univ.erase y := by
+    rcases both z hz with init|dest
+    · rw [←init]
+      exact test u (by omega)
+    have fn : ret M e c ((w++[a])++u)=(ret M e c u) ∘ (ret M e c w) := by
+      funext t
+      have step : M.evalFrom (e t) (w++[a])=e (ret M e c w t) := by
+        rw [DFA.evalFrom_of_append]
+        exact entry _
+      change c (M.evalFrom (e t) ((w++[a])++u))=c (M.evalFrom (e (ret M e c w t)) u)
+      rw [DFA.evalFrom_of_append,step]
+    rw [←dest,image_image,←fn]
+    exact test _ (by simp;omega)
+  rcases ch with h|h
+  · exact ⟨x,by simp,h⟩
+  exact ⟨y,by simp,h⟩
+end LongReturns.Window57
+
+namespace LongReturns.SplitWindow
+open Finset OrbitWindow SaturatedRows
+variable {α Q I : Type} [Fintype Q] [DecidableEq Q] [Fintype I] [DecidableEq I]
+
+theorem doubleCutCapacity (M : DFA α Q) (reach : ∀ x y,∃ w : List α,M.evalFrom x w=y)
+    (e : I→Q) (c : Q→I) (onto : Function.Surjective c)
+    (k H : ℕ) (kh : k≤H) (X : Finset I) (xn : X.Nonempty) (xp : X≠univ)
+    (xi : Invar M e c H X) :
+    (ball M e univ k).card+2*(H-k)≤Fintype.card Q := by
+  have yi : Invar M e c H Xᶜ := by intro w wl i;simp only [mem_compl,xi w wl i]
+  have yn : Xᶜ.Nonempty := by
+    obtain ⟨i,out⟩ : ∃ i,i∉X := by by_contra! all;exact xp (eq_univ_of_forall all)
+    exact ⟨i,mem_compl.mpr out⟩
+  have yp : Xᶜ≠univ := by
+    obtain ⟨i,hi⟩:=xn
+    intro eq
+    exact mem_compl.mp (show i∈Xᶜ from eq ▸ mem_univ _) hi
+  have gx:=growAgain M reach e c onto k H kh X xn xp xi
+  have gy:=growAgain M reach e c onto k H kh Xᶜ yn yp yi
+  have low:=ballSum M e c k (X:=X) (Y:=Xᶜ) (fun w h => xi w (h.trans kh))
+    (fun w h => yi w (h.trans kh)) disjoint_compl_right (union_compl X)
+  have top:=ballSum M e c H xi yi disjoint_compl_right (union_compl X)
+  have cap:=(ball M e univ H).card_le_univ
+  omega
+
+theorem reflectHoles (f : I→I) (x y : I) (ne : x≠y)
+    (pres : ∀ z∈({x,y}:Finset I),
+      ∃ z'∈({x,y}:Finset I), (univ.erase z).image f=univ.erase z')
+    (U : Finset I) (same : x∈U ↔ y∈U) (closed : ∀ i∈U,f i∈U) :
+    ∀ i,f i∈U ↔ i∈U := by
+  intro i
+  refine ⟨?_,closed i⟩
+  intro hi
+  obtain ⟨z,hz,iz⟩ : ∃ z∈({x,y}:Finset I), i≠z := by
+    by_cases eq : i=x
+    · exact ⟨y,by simp,eq ▸ ne⟩
+    exact ⟨x,by simp,eq⟩
+  obtain ⟨t,ht,image⟩:=pres z hz
+  have inj : Set.InjOn f ((univ.erase z : Finset I) : Set I) := by
+    apply card_image_iff.mp
+    rw [image,card_erase_of_mem (mem_univ t),card_erase_of_mem (mem_univ z)]
+  have equal : z∈U ↔ t∈U := by
+    simp only [mem_insert,mem_singleton] at hz ht
+    grind
+  have place (j : I) (jz : j≠z) : f j≠t := by
+    have h : f j∈(univ.erase z).image f := mem_image_of_mem _ (mem_erase.mpr ⟨jz,mem_univ _⟩)
+    rw [image] at h
+    exact (mem_erase.mp h).1
+  have sub : U.erase z⊆univ.erase z := erase_subset_erase _ (subset_univ U)
+  have onto : (U.erase z).image f=U.erase t := by
+    apply eq_of_subset_of_card_le
+    · intro b hb
+      obtain ⟨j,hj,rfl⟩:=mem_image.mp hb
+      obtain ⟨jz,ju⟩:=mem_erase.mp hj
+      exact mem_erase.mpr ⟨place j jz,closed j ju⟩
+    rw [card_image_iff.mpr (inj.mono (show (U.erase z : Set I)⊆↑(univ.erase z) from sub))]
+    by_cases hz : z∈U
+    · rw [card_erase_of_mem hz,card_erase_of_mem (equal.mp hz)]
+    rw [erase_eq_of_notMem hz,erase_eq_of_notMem (mt equal.mpr hz)]
+  have pre : f i∈(U.erase z).image f := by rw [onto];exact mem_erase.mpr ⟨place i iz,hi⟩
+  obtain ⟨j,hj,eq⟩:=mem_image.mp pre
+  have ji : j=i := inj (sub hj) (mem_erase.mpr ⟨iz,mem_univ _⟩) eq
+  exact ji ▸ (mem_erase.mp hj).2
+
+end LongReturns.SplitWindow
+
+namespace LongReturns.Window55
+open Finset OrbitWindow SplitWindow SaturatedRows
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+
+private def DoublePiece (M : DFA α Q) (e : Fin 11 → Q) (c : Q → Fin 11) (k : ℕ)
+    (S : Finset (Fin 11)) := S.Nonempty ∧ S≠univ ∧ Invar M e c k S
+
+omit [Fintype Q] [DecidableEq Q] in
+private theorem breakDoublePiece (M : DFA α Q) (e : Fin 11 → Q) (c : Q → Fin 11)
+    (k : ℕ) (perm : ∀ u : List α,u.length≤k → Function.Injective (ret M e c u))
+    (S : Finset (Fin 11)) (ps : DoublePiece M e c k S) (no : ¬Cell M e c k S) :
+    ∃ A C : Finset (Fin 11), DoublePiece M e c k A ∧ DoublePiece M e c k C ∧
+      A.card+C.card=S.card ∧
+      Disjoint A C ∧ A ∪ C=S := by
+  classical
+  obtain ⟨sn,sp,si⟩:=ps
+  have miss : ¬∀ i∈S,∀ j∈S,∃ w : List (Letter α k),(action M e c k).evalFrom i w=j :=
+    fun all => no ⟨sn,sp,si,all⟩
+  push Not at miss
+  obtain ⟨i,hi,j,hj,miss⟩:=miss
+  let D:=action M e c k
+  let A:=univ.filter (fun t => ∃ w : List (Letter α k), D.evalFrom i w=t)
+  have ai : i∈A:=mem_filter.mpr ⟨mem_univ _,[],rfl⟩
+  have aj : j∉A:=by
+    intro h
+    obtain ⟨w,eq⟩:=(mem_filter.mp h).2
+    exact miss w eq
+  have asub : A⊆S := by
+    intro t ht
+    obtain ⟨w,rfl⟩:=(mem_filter.mp ht).2
+    clear ht
+    induction w using List.reverseRecOn with
+    | nil => exact hi
+    | append_singleton w g ih =>
+      rw [DFA.evalFrom_of_append]
+      exact (si g.val g.property _).mpr ih
+  have ast : Invar M e c k A := by
+    apply OrbitWindow.reflect M e c k k le_rfl perm
+    intro t ht g _
+    obtain ⟨w,rfl⟩:=(mem_filter.mp ht).2
+    exact mem_filter.mpr ⟨mem_univ _,w++[g],by rw [DFA.evalFrom_of_append];rfl⟩
+  let C:=S\A
+  have cst : Invar M e c k C:=by
+    intro u ul t
+    simp only [C,mem_sdiff,si u ul t,ast u ul t]
+  have an : A.Nonempty:=⟨i,ai⟩
+  have cn : C.Nonempty:=⟨j,mem_sdiff.mpr ⟨hj,aj⟩⟩
+  have ap : A≠univ:=fun eq => aj (eq ▸ mem_univ _)
+  have cp : C≠univ:=fun eq => (mem_sdiff.mp (show i∈C from eq ▸ mem_univ _)).2 ai
+  have lab : A.card+C.card=S.card :=
+    (Nat.add_comm _ _).trans (by rw [show C=S\A from rfl,card_sdiff_of_subset asub,Nat.sub_add_cancel (card_le_card asub)])
+  exact ⟨A,C,⟨an,ap,ast⟩,⟨cn,cp,cst⟩,lab,disjoint_left.mpr (fun _ h z => (mem_sdiff.mp z).2 h),
+    union_sdiff_of_subset asub⟩
+
+private theorem priceDoublePiece (M : DFA α Q) (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
+    (e : Fin 11 → Q) (c : Q → Fin 11) (ei : Function.Injective e) (onto : Function.Surjective c)
+    (k : ℕ) (perm : ∀ u : List α,u.length≤k → Function.Injective (ret M e c u))
+    (S : Finset (Fin 11)) (ps : DoublePiece M e c k S)
+    (bound : (ball M e S k).card<S.card+2*k) :
+    Cell M e c k S := by
+  by_contra no
+  obtain ⟨A,C,pa,pc,sz,dis,un⟩:=breakDoublePiece M e c k perm S ps no
+  have balls:=ballSum M e c k pa.2.2 pc.2.2 dis un
+  have ga:=growBall M reach e c ei onto k A pa.1 pa.2.1 pa.2.2
+  have gc:=growBall M reach e c ei onto k C pc.1 pc.2.1 pc.2.2
+  omega
+
+set_option maxHeartbeats 1600000 in
+theorem pairOrDoubleExit (M : DFA α Q) (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
+    (e : Fin 11 → Q) (c : Q → Fin 11) (ei : Function.Injective e) (onto : Function.Surjective c)
+    (l k H : ℕ) (lk : l≤k) (kh : k≤H) (size : Fintype.card Q<11+2*k+l+2*H)
+    (perm : ∀ u : List α,u.length≤k → Function.Injective (ret M e c u))
+    (x y : Fin 11) (ne : x≠y) (fx : ∀ u : List α,u.length≤l → ret M e c u x=x)
+    (st : Invar M e c k {x,y})
+    (no : ¬Cell M e c k ({x,y} : Finset (Fin 11))ᶜ)
+    (pres : ∀ u : List α,u.length≤H → ∀ z∈({x,y}:Finset (Fin 11)),
+      ∃ z'∈({x,y}:Finset (Fin 11)), (univ.erase z).image (ret M e c u)=univ.erase z') :
+    (∃ A C : Finset (Fin 11), Cell M e c k A ∧ Cell M e c k C ∧
+      A.card+C.card=9 ∧ Disjoint A C ∧ A ∪ C=({x,y} : Finset (Fin 11))ᶜ) ∨
+    (∀ U : Finset (Fin 11),U.Nonempty → U≠univ → (x∈U ↔ y∈U) →
+      ∃ i∈U,∃ u : List α,u.length≤H ∧ ret M e c u i∉U) := by
+  classical
+  let B : Finset (Fin 11):={x,y}
+  let S:=Bᶜ
+  have bc : B.card=2:=card_pair ne
+  have sc : S.card=9:=by rw [show S=Bᶜ from rfl,card_compl,Fintype.card_fin,bc]
+  have bp : B≠univ := by intro eq;rw [eq,card_univ,Fintype.card_fin] at bc;omega
+  have ss : Invar M e c l {x} := by
+    intro u ul i
+    simp only [mem_singleton]
+    exact ⟨fun h => perm _ (ul.trans lk) (h.trans (fx u ul).symm),fun h => h ▸ fx u ul⟩
+  have sn : S.Nonempty:=card_pos.mp (by omega)
+  have sp : S≠univ:=by intro eq;rw [eq,card_univ,Fintype.card_fin] at sc;omega
+  have si : Invar M e c k S := by
+    intro w wl t
+    simp only [S,mem_compl,B,st w wl t]
+
+  have sy : Invar M e c l {y} := by
+    have eq : ({y} : Finset (Fin 11))=B\{x} := by
+      ext i
+      simp only [B,mem_insert,mem_singleton,mem_sdiff]
+      grind
+    rw [eq]
+    intro u ul i
+    simp only [mem_sdiff,ss u ul i,B,st u (ul.trans lk) i]
+  have price : B.card+k+l≤(ball M e B k).card := by
+    have op (i : Fin 11) : ({i} : Finset (Fin 11))≠univ:=by
+      intro eq
+      have h:=congrArg Finset.card eq
+      rw [card_singleton,card_univ,Fintype.card_fin] at h
+      omega
+    have gx:=growBall M reach e c ei onto l {x} (singleton_nonempty _) (op _) ss
+    have gy:=growBall M reach e c ei onto l {y} (singleton_nonempty _) (op _) sy
+    rw [card_singleton] at gx gy
+    have gxy:=ballSum M e c l ss sy (by simp [ne]) (show ({x}:Finset (Fin 11))∪{y}=B by simp [B])
+    have bg:=growAgain M reach e c onto l k lk B ⟨x,mem_insert_self _ _⟩ bp st
+    omega
+  by_cases cap : (ball M e S k).card<S.card+3*k
+  · left
+    obtain ⟨A,C,pa,pc,sz,dis,un⟩:=breakDoublePiece M e c k perm S ⟨sn,sp,si⟩ no
+    have balls:=ballSum M e c k pa.2.2 pc.2.2 dis un
+    have ga:=growBall M reach e c ei onto k A pa.1 pa.2.1 pa.2.2
+    have gc:=growBall M reach e c ei onto k C pc.1 pc.2.1 pc.2.2
+    exact ⟨A,C,priceDoublePiece M reach e c ei onto k perm A pa (by omega),
+      priceDoublePiece M reach e c ei onto k perm C pc (by omega),sz.trans sc,dis,un⟩
+  right
+  intro U un up same
+  by_contra! bad
+  have ui : Invar M e c H U := by
+    intro w wl
+    exact reflectHoles _ x y ne (pres w wl) U same (fun i hi => bad i hi w wl)
+  have bound:=doubleCutCapacity M reach e c onto k H kh U un up ui
+  have total : (ball M e B k).card+(ball M e S k).card=(ball M e univ k).card:=
+    ballSum M e c k st si disjoint_compl_right (union_compl B)
+  omega
+
+set_option maxHeartbeats 1600000 in
+theorem freeLower (M : DFA α Q) (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
+    (e : Fin 11 → Q) (c : Q → Fin 11) (ei : Function.Injective e) (onto : Function.Surjective c)
+    (k : ℕ) (perm : ∀ u : List α,u.length≤k → Function.Injective (ret M e c u))
+    (x y : Fin 11) (ne : x≠y) (st : Invar M e c k {x,y})
+    (no : ¬Cell M e c k ({x,y} : Finset (Fin 11))ᶜ) :
+    (∃ A C : Finset (Fin 11), Cell M e c k A ∧ Cell M e c k C ∧
+      A.card+C.card=9 ∧ Disjoint A C ∧ A ∪ C=({x,y} : Finset (Fin 11))ᶜ) ∨
+    11+4*k≤(ball M e univ k).card := by
+  classical
+  let B : Finset (Fin 11):={x,y}
+  let S:=Bᶜ
+  have bc : B.card=2:=card_pair ne
+  have sc : S.card=9:=by rw [show S=Bᶜ from rfl,card_compl,Fintype.card_fin,bc]
+  have bp : B≠univ := by intro eq;rw [eq,card_univ,Fintype.card_fin] at bc;omega
+  have sn : S.Nonempty:=card_pos.mp (by omega)
+  have sp : S≠univ:=by intro eq;rw [eq,card_univ,Fintype.card_fin] at sc;omega
+  have si : Invar M e c k S := by
+    intro w wl t
+    simp only [S,mem_compl,B,st w wl t]
+
+  have price:=growBall M reach e c ei onto k B ⟨x,mem_insert_self _ _⟩ bp st
+  by_cases cap : (ball M e S k).card<S.card+3*k
+  · left
+    obtain ⟨A,C,pa,pc,sz,dis,un⟩:=breakDoublePiece M e c k perm S ⟨sn,sp,si⟩ no
+    have balls:=ballSum M e c k pa.2.2 pc.2.2 dis un
+    have ga:=growBall M reach e c ei onto k A pa.1 pa.2.1 pa.2.2
+    have gc:=growBall M reach e c ei onto k C pc.1 pc.2.1 pc.2.2
+    exact ⟨A,C,priceDoublePiece M reach e c ei onto k perm A pa (by omega),
+      priceDoublePiece M reach e c ei onto k perm C pc (by omega),sz.trans sc,dis,un⟩
+  right
+  have total : (ball M e B k).card+(ball M e S k).card=(ball M e univ k).card:=
+    ballSum M e c k st si disjoint_compl_right (union_compl B)
+  omega
+
+end LongReturns.Window55
+
+namespace LongReturns.SplitWindow
+open Finset OrbitWindow SaturatedRows
+variable {α Q I : Type} [Fintype Q] [DecidableEq Q] [Fintype I] [DecidableEq I]
+
+omit [Fintype I] [DecidableEq I] [DecidableEq Q] in
+private theorem extendBall (M : DFA α Q) (reach : ∀ x y,∃ w : List α,M.evalFrom x w=y)
+    (e : I→Q) (l k : ℕ) (lk : l≤k) (X : Finset I) (xn : X.Nonempty)
+    (proper : ball M e X k≠univ) :
+    (ball M e X l).card+(k-l)≤(ball M e X k).card := by
+  have bn : (ball M e X l).Nonempty := by
+    obtain ⟨i,h⟩:=xn
+    exact ⟨e i,(ball_mem _ _ _ _ _).mpr ⟨i,h,[],by simp,rfl⟩⟩
+  apply short_ball M reach (ball M e X l) _ bn proper
+  intro q hq u ul
+  obtain ⟨i,hi,w,wl,rfl⟩:=(ball_mem _ _ _ _ _).mp hq
+  exact (ball_mem _ _ _ _ _).mpr ⟨i,hi,w++u,by simp;omega,DFA.evalFrom_of_append _ _ _ _⟩
+
+omit [Fintype I] in
+private theorem pieces (M : DFA α Q) (e : I→Q) (k : ℕ) (A B X : Finset I)
+    (un : A∪B=X) (dis : Disjoint (ball M e A k) (ball M e B k)) :
+    (ball M e A k).card+(ball M e B k).card=(ball M e X k).card := by
+  rw [←card_union_of_disjoint dis]
+  congr 1
+  ext q
+  rw [mem_union,ball_mem,ball_mem,ball_mem,←un]
+  constructor
+  · rintro (⟨i,h,w⟩|⟨i,h,w⟩)
+    · exact ⟨i,mem_union.mpr (.inl h),w⟩
+    exact ⟨i,mem_union.mpr (.inr h),w⟩
+  rintro ⟨i,h,w⟩
+  rcases mem_union.mp h with x|y
+  · exact Or.inl ⟨i,x,w⟩
+  exact Or.inr ⟨i,y,w⟩
+
+set_option maxHeartbeats 1200000 in
+theorem lateSwitch (M : DFA α Q) (reach : ∀ x y,∃ w : List α,M.evalFrom x w=y)
+    (e : Fin 11→Q) (c : Q→Fin 11) (onto : Function.Surjective c)
+    (size : Fintype.card Q=74) (mass : 35≤(ball M e univ 6).card)
+    (x y : Fin 11) (ne : x≠y)
+    (fx : ∀ w : List α,w.length≤6 → ret M e c w x=x)
+    (closed : ∀ i∈(univ.erase x),∀ w : List α,w.length≤39 → ret M e c w i∈univ.erase x)
+    (U : Finset (Fin 11)) (un : U.Nonempty) (up : U≠univ) (same : x∈U ↔ y∈U)
+    (ui : Invar M e c 22 U) : False := by
+  let X:=univ.erase x
+  let A:=X∩U
+  let B:=X\U
+  have nx : X.Nonempty:=⟨y,mem_erase.mpr ⟨ne.symm,mem_univ _⟩⟩
+  have na : A.Nonempty := by
+    obtain ⟨i,h⟩:=un
+    by_cases eq : i=x
+    · exact ⟨y,mem_inter.mpr ⟨mem_erase.mpr ⟨ne.symm,mem_univ _⟩,same.mp (eq ▸ h)⟩⟩
+    exact ⟨i,mem_inter.mpr ⟨mem_erase.mpr ⟨eq,mem_univ _⟩,h⟩⟩
+  have nb : B.Nonempty := by
+    obtain ⟨i,h⟩ : ∃ i,i∉U := by by_contra! all;exact up (eq_univ_of_forall all)
+    by_cases eq : i=x
+    · exact ⟨y,mem_sdiff.mpr ⟨mem_erase.mpr ⟨ne.symm,mem_univ _⟩,mt same.mpr (eq ▸ h)⟩⟩
+    exact ⟨i,mem_sdiff.mpr ⟨mem_erase.mpr ⟨eq,mem_univ _⟩,h⟩⟩
+  have sum (k : ℕ) (kl : k≤22) :
+      (ball M e A k).card+(ball M e B k).card=(ball M e X k).card := by
+    apply pieces M e k A B X
+    · ext i
+      simp only [A,B,mem_union,mem_inter,mem_sdiff]
+      tauto
+    apply disjoint_left.mpr
+    intro q ha hb
+    obtain ⟨i,hi,w,wl,wi⟩:=(ball_mem _ _ _ _ _).mp ha
+    obtain ⟨j,hj,v,vl,vj⟩:=(ball_mem _ _ _ _ _).mp hb
+    have cin : c q∈U := wi ▸ (ui w (wl.trans kl) i).mpr (mem_inter.mp hi).2
+    rw [←vj] at cin
+    exact (mem_sdiff.mp hj).2 ((ui v (vl.trans kl) j).mp cin)
+  have proper (S : Finset (Fin 11)) (sub : S⊆X) (k : ℕ) (kl : k≤39) :
+      ball M e S k≠univ := by
+    obtain ⟨q,cq⟩:=onto x
+    intro all
+    obtain ⟨i,h,w,wl,wi⟩:=(ball_mem _ _ _ _ _).mp (show q∈ball M e S k from all ▸ mem_univ _)
+    exact (mem_erase.mp (closed i (sub h) w (wl.trans kl))).1 ((congrArg c wi).trans cq)
+  have ga:=extendBall M reach e 6 22 (by decide) A na (proper _ inter_subset_left _ (by decide))
+  have gb:=extendBall M reach e 6 22 (by decide) B nb (proper _ sdiff_subset _ (by decide))
+  have gx:=extendBall M reach e 22 39 (by decide) X nx (proper _ Subset.rfl _ le_rfl)
+  have sx:=sum 6 (by decide)
+  have sy:=sum 22 le_rfl
+  have dis (k : ℕ) (kl : k≤39) : Disjoint (ball M e {x} 6) (ball M e X k) := by
+    apply disjoint_left.mpr
+    intro q hx hv
+    obtain ⟨i,hi,w,wl,wi⟩:=(ball_mem _ _ _ _ _).mp hx
+    obtain ⟨j,hj,v,vl,vj⟩:=(ball_mem _ _ _ _ _).mp hv
+    rw [mem_singleton.mp hi] at wi
+    exact (mem_erase.mp (closed j hj v (vl.trans kl))).1
+      ((congrArg c (vj.trans wi.symm)).trans (fx w wl))
+  have all:=pieces M e 6 {x} X univ (by ext i;simp [X]) (dis _ (by decide))
+  have cap:=(ball M e {x} 6 ∪ ball M e X 39).card_le_univ
+  rw [card_union_of_disjoint (dis _ le_rfl)] at cap
+  omega
+
+end LongReturns.SplitWindow
+
+namespace LongReturns.Window57
+open Finset OrbitWindow SaturatedRows ChromaticFive SplitEleven Window55 Row56
+open SplitWindow (Invar ball reflectHoles lateSwitch)
+variable {α Q : Type}
+
+set_option maxHeartbeats 1500000 in
+private theorem erasuresPres (M : DFA α Q) (a : α) (e : I→Q) (c : Q→I)
+    (entry : ∀ q,M.step q a=e (c q))
+    (v : List α) (x y : I) (ne : x≠y) (hit : ret M e c v x=ret M e c v y)
+    (H₀ H L : ℕ) (hl : H₀+H+1 ≤ L)
+    (exit : ∀ z∈({x,y}:Finset I),
+      ∃ i∈univ.erase z,∃ u : List α,u.length ≤ H₀ ∧ ret M e c u i∉univ.erase z)
+    (fail : ¬PairIn M 10 (L+v.length+3)) :
+    (univ.image (ret M e c v)).card=10 ∧
+    (∀ u : List α,u.length ≤ H → ∀ z∈({x,y}:Finset I),
+      ∃ z'∈({x,y}:Finset I), (univ.erase z).image (ret M e c u)=univ.erase z') := by
+  have qi : Fintype.card I=11:=Fintype.card_fin _
+  have bad : ¬PairIn M (Fintype.card I-1) (L+v.length+3):= by rw [qi]; exact fail
+  obtain ⟨X,xc,inj,avoid⟩:=fullExcept M a e c entry v L (by omega) bad
+  have vr : (univ.image (ret M e c v)).card=10 := by
+    have lower:=card_le_card (image_mono (ret M e c v) (subset_univ X))
+    rw [card_image_iff.mpr inj] at lower
+    have upper:=(univ.image (ret M e c v)).card_le_univ
+    have lt : (univ.image (ret M e c v)).card≠(univ:Finset I).card:=by
+      intro eq
+      exact ne ((card_image_iff.mp eq) (mem_univ _) (mem_univ _) hit)
+    rw [card_univ] at lt
+    omega
+  have test (w : List α) (wl : w.length ≤ L) :
+      X.image (ret M e c w)=univ.erase x ∨ X.image (ret M e c w)=univ.erase y := by
+    have ⟨wi,ok⟩:=avoid w wl
+    have sz : (X.image (ret M e c w)).card+1=Fintype.card I:=
+      (congrArg (· + 1) (card_image_iff.mpr wi)).trans xc
+    exact omits ne _ hit _ sz ok
+  obtain ⟨i,hi,w,wl,out⟩ : ∃ i∈X,∃ w : List α,w.length ≤ H₀ ∧ ret M e c w i∉X := by
+    rcases omits ne _ hit X xc inj with init|init
+    · rw [init]
+      exact exit x (by simp)
+    rw [init]
+    exact exit y (by simp)
+  have diff : X≠X.image (ret M e c w) := by
+    intro same
+    exact out (same ▸ mem_image_of_mem (ret M e c w) hi)
+  have both (z : I) (hz : z∈({x,y}:Finset I)) :
+      X=univ.erase z ∨ X.image (ret M e c w)=univ.erase z := by
+    have init:=omits ne _ hit X xc inj
+    have dest:=test w (by omega)
+    simp only [mem_insert,mem_singleton] at hz
+    grind
+  refine ⟨vr,?_⟩
+  intro u ul z hz
+  have ch : (univ.erase z).image (ret M e c u)=univ.erase x ∨
+      (univ.erase z).image (ret M e c u)=univ.erase y := by
+    rcases both z hz with init|dest
+    · rw [←init]
+      exact test u (by omega)
+    have fn : ret M e c ((w++[a])++u)=(ret M e c u) ∘ (ret M e c w) := by
+      funext t
+      have step : M.evalFrom (e t) (w++[a])=e (ret M e c w t) := by
+        rw [DFA.evalFrom_of_append]
+        exact entry _
+      change c (M.evalFrom (e t) ((w++[a])++u))=c (M.evalFrom (e (ret M e c w t)) u)
+      rw [DFA.evalFrom_of_append,step]
+    rw [←dest,image_image,←fn]
+    exact test _ (by simp;omega)
+  rcases ch with h|h
+  · exact ⟨x,by simp,h⟩
+  exact ⟨y,by simp,h⟩
+
+set_option maxHeartbeats 2400000 in
+theorem smallNine [Fintype Q] [DecidableEq Q] (M : DFA α Q)
+    (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
+    (a : α) (e : I→Q) (c : Q→I) (ei : Function.Injective e) (onto : Function.Surjective c)
+    (entry : ∀ q,M.step q a=e (c q))
+    (v : List α) (x y : I) (ne : x≠y) (hit : ret M e c v x=ret M e c v y)
+    (k L : ℕ) (size : Fintype.card Q=74)
+    (rows : (k=6 ∧ L=63) ∨ (k=7 ∧ L=61) ∨ (k=8 ∧ L=60))
+    (perm : ∀ u : List α,u.length ≤ k → Function.Injective (ret M e c u))
+    (st : Invar M e c k {x,y})
+    (no : ¬Cell M e c k ({x,y} : Finset I)ᶜ)
+    (fx : ∀ u : List α,u.length ≤ 3 → ret M e c u x=x)
+    (fail : ¬PairIn M 10 (L+v.length+3)) (C : ℕ) (p10 : PairIn M 10 C) :
+    (∃ A D : Finset I, Cell M e c k A ∧ Cell M e c k D ∧
+      A.card+D.card=9 ∧ Disjoint A D ∧ A ∪ D=({x,y} : Finset I)ᶜ) ∨
+    PairIn M 9 (C+v.length+2+2*(31-k+1)) := by
+  let split := ∃ A D : Finset I, Cell M e c k A ∧ Cell M e c k D ∧
+      A.card+D.card=9 ∧ Disjoint A D ∧ A ∪ D=({x,y} : Finset I)ᶜ
+  let cost:=C+v.length+2+2*(31-k+1)
+  let cuts (t : ℕ):=∀ z∈({x,y}:Finset I),
+    ∃ i∈univ.erase z,∃ u : List α,u.length ≤ t ∧ ret M e c u i∉univ.erase z
+  have run (l t H : ℕ) (lk : l ≤ k) (kh : k ≤ H) (hl : t+H+1 ≤ L) (upper : H ≤ 31-k)
+      (room : Fintype.card Q<11+2*k+l+2*H)
+      (fix : ∀ u : List α,u.length ≤ l → ret M e c u x=x)
+      (tests : cuts t) : split ∨ PairIn M 9 cost := by
+    obtain ⟨vr,pres⟩:=erasuresPres M a e c entry v x y ne hit t H L hl tests fail
+    rcases pairOrDoubleExit M reach e c ei onto l k H lk kh room perm x y ne fix st no pres with p|exit
+    · exact Or.inl p
+    exact Or.inr (SplitWindow.relax (quotient9 M a e c ei entry v x y ne hit vr H pres exit C p10)
+      (by unfold cost;omega))
+  by_cases fixed : ∀ u : List α,u.length ≤ k → ret M e c u x=x
+  swap
+  · push Not at fixed
+    obtain ⟨w,wl,move⟩:=fixed
+    have right : ret M e c w x=y := by
+      have h:=(st w wl x).mpr (mem_insert_self _ _)
+      exact mem_singleton.mp ((mem_insert.mp h).resolve_left move)
+    have left : ret M e c w y=x := by
+      have h:=(st w wl y).mpr (by simp)
+      exact (mem_insert.mp h).resolve_right (fun z => ne (perm w wl (right.trans (mem_singleton.mp z).symm)))
+    apply run 3 k (31-k) (by omega) (by omega) (by omega) le_rfl (by omega) fx
+    intro z hz
+    rcases mem_insert.mp hz with eq|eq
+    · rw [eq]
+      exact ⟨y,mem_erase.mpr ⟨ne.symm,mem_univ _⟩,w,wl,by rw [left];simp⟩
+    rw [mem_singleton.mp eq]
+    exact ⟨x,mem_erase.mpr ⟨ne,mem_univ _⟩,w,wl,by rw [right];simp⟩
+  by_cases early : cuts (L-24)
+  · exact run k (L-24) 23 le_rfl (by omega) (by omega) (by omega) (by omega) fixed early
+  rcases pairOrAll M reach e c ei onto k k (64-4*k) le_rfl (by omega) (by omega)
+      perm x y ne fixed st no with p|all
+  · exact Or.inl p
+  unfold cuts at early
+  push Not at early
+  obtain ⟨z,hz,closed⟩:=early
+  have nx : (univ.erase z).Nonempty := by
+    apply card_pos.mp
+    rw [card_erase_of_mem (mem_univ _),card_univ,Fintype.card_fin]
+    decide
+  have px : univ.erase z ≠ univ := fun eq => notMem_erase z univ (by rw [eq]; exact mem_univ _)
+  have late : L-24<64-4*k := by
+    obtain ⟨i,hi,w,wl,out⟩:=all _ nx px
+    by_contra! small
+    exact out (closed i hi w (wl.trans small))
+  have k6 : k=6:=by omega
+  have l63 : L=63:=by omega
+  subst k L
+  rcases freeLower M reach e c ei onto 6 perm x y ne st no with p|mass
+  · exact Or.inl p
+  obtain ⟨vr,pres⟩:=allPres M a e c entry v x y ne hit (64-4*6) 22 63 (by decide) all fail
+  have fy (w : List α) (wl : w.length ≤ 6) : ret M e c w y=y := by
+    have h:=(st w wl y).mpr (by simp)
+    exact mem_singleton.mp ((mem_insert.mp h).resolve_left (fun eq =>
+      ne (perm w wl ((fixed w wl).trans eq.symm))))
+  have exit (U : Finset I) (un : U.Nonempty) (up : U≠univ) (same : x∈U ↔ y∈U) :
+      ∃ i∈U,∃ u : List α,u.length ≤ 22 ∧ ret M e c u i∉U := by
+    by_contra! bad
+    have ui : Invar M e c 22 U := by
+      intro w wl
+      exact reflectHoles _ x y ne (pres w wl) U same (fun i hi => bad i hi w wl)
+    rcases mem_insert.mp hz with eq|eq
+    · rw [eq] at closed
+      exact lateSwitch M reach e c onto size mass x y ne fixed closed U un up same ui
+    rw [mem_singleton.mp eq] at closed
+    exact lateSwitch M reach e c onto size mass y x ne.symm fy closed U un up same.symm ui
+  exact Or.inr (SplitWindow.relax (quotient9 M a e c ei entry v x y ne hit vr 22 pres exit C p10) (by omega))
+
+end LongReturns.Window57
+
+namespace LongReturns.Window57
+open Finset OrbitWindow SaturatedRows ChromaticFive SplitEleven Window55
+open SplitWindow (inc Invar)
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+
+omit [Fintype Q] [DecidableEq Q] in
+theorem pushReturn {M : DFA α Q} {a : α} {e : I→Q} {c : Q→I}
+    (entry : ∀ q,M.step q a=e (c q)) (v : List α)
+    {P T : ℕ} (cost : P+v.length+1≤T) {i j : I}
+    (h : Cheap M P (e (ret M e c v i)) (e (ret M e c v j))) :
+    Cheap M T (e i) (e j) := by
+  have gate (t : I) : M.evalFrom (e t) (v++[a])=e (ret M e c v t) := by
+    rw [DFA.evalFrom_of_append]
+    exact entry _
+  obtain ⟨w,wl,eq⟩:=h
+  exact ⟨(v++[a])++w,by simp;omega,by rw [DFA.evalFrom_of_append _ _ (v++[a]) w,DFA.evalFrom_of_append _ _ (v++[a]) w,gate,gate];exact eq⟩
+
+omit [Fintype Q] in
+theorem common {M : DFA α Q} {e : I→Q} {P : ℕ} (p3 : PairIn M 3 P)
+    {i j z : I} (u : Blocked M e P i z) (t : Blocked M e P j z) :
+    Cheap M P (e i) (e j) := by
+  have paint:=OddCycle.pull M e _ _ (OddCycle.fourPaint M P p3)
+  have small : ({z,i,j} : Finset I).card≤4 := by
+    have h:=card_insert_le z ({i,j} : Finset I)
+    have g:=card_insert_le i ({j} : Finset I)
+    rw [card_singleton] at g
+    omega
+  obtain ⟨col,ok⟩:=paint _ small
+  have zi : col i≠col z:=fun eq => u (ok i (by simp) z (by simp) eq)
+  have zj : col j≠col z:=fun eq => t (ok j (by simp) z (by simp) eq)
+  exact ok i (by simp) j (by simp) (by omega)
+
+omit [Fintype Q] [DecidableEq Q] in
+theorem collapseEdge {M : DFA α Q} {a : α} {e : I→Q} {c : Q→I}
+    (entry : ∀ q,M.step q a=e (c q)) {k : ℕ}
+    {v : List α} {x y : I} (hit : ret M e c v x=ret M e c v y)
+    (st : Invar M e c k ({x,y}:Finset I))
+    {U : Finset I} (cu : Cell M e c k U)
+    {P T : ℕ} (cost : P+v.length+1+(U.card-1)*(k+1)≤T)
+    (hard : ∃ i∈U,∃ j∈({x,y}:Finset I),Blocked M e T i j) :
+    ∀ i∈U,Blocked M e P (ret M e c v i) (ret M e c v x) := by
+  obtain ⟨i,hi,j,hj,ed⟩:=hard
+  intro t ht
+  let D:=action M e c k
+  obtain ⟨v',vh⟩:=cu.2.2.2 i hi t ht
+  obtain ⟨w,out,wl⟩:=LongReturns.short_exit D i (U.erase t)
+    ⟨v',by change (action M e c k).evalFrom i v'∉U.erase t;rw [vh];exact notMem_erase _ _⟩
+  rw [card_erase_of_mem ht] at wl
+  have atT : D.evalFrom i w=t := by
+    by_contra no
+    exact out (mem_erase.mpr ⟨no,cellWord cu i hi w⟩)
+  have stay (l : List (Letter α k)) : D.evalFrom j l∈({x,y}:Finset I) := by
+    induction l using List.reverseRecOn with
+    | nil => exact hj
+    | append_singleton l g ih =>
+      rw [DFA.evalFrom_of_append]
+      exact (st g.val g.property _).mpr ih
+  have atX : ret M e c v (D.evalFrom j w)=ret M e c v x := by
+    rcases mem_insert.mp (stay w) with h|h
+    · rw [h]
+    rw [mem_singleton.mp h,hit]
+  have h:=pushHard entry cost wl ed
+  intro cheap
+  apply h
+  apply pushReturn entry v (P:=P) le_rfl
+  change Cheap M P (e (ret M e c v (D.evalFrom i w))) (e (ret M e c v (D.evalFrom j w)))
+  rw [atT,atX]
+  exact cheap
+
+theorem amounts (p q : ℕ) (pos : 0<p) (other : 0<q) (total : p+q=9) :
+    p*q-1≤19 ∧ (Nat.Coprime p q ∨ (p=3 ∧ q=6 ∨ p=6 ∧ q=3)) := by
+  have up : p≤8:=by omega
+  have eq : q=9-p:=by omega
+  rw [eq]
+  interval_cases p <;> decide
+end LongReturns.Window57
+
+namespace LongReturns.Window57
+open Finset OrbitWindow SaturatedRows ChromaticFive SplitEleven Window55
+open SplitWindow (inc Invar)
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+
+omit [Fintype Q] [DecidableEq Q] in
+theorem commonFour {M : DFA α Q} {e : I→Q} {D : ℕ} (p4 : PairIn M 4 D)
+    (g : Fin 3→I) (z : I) (spoke : ∀ i,Blocked M e D (g i) z) :
+    ¬∀ i j,i≠j → Blocked M e D (g i) (g j) := by
+  intro hard
+  let b : Fin 4 → I := Fin.cons z g
+  have block (i j : Fin 4) (ne : i≠j) : Blocked M e D (b i) (b j) := by
+    induction i using Fin.cases with
+    | zero =>
+      induction j using Fin.cases with
+      | zero => exact (ne rfl).elim
+      | succ j => simpa [b] using (spoke j).rev
+    | succ i =>
+      induction j using Fin.cases with
+      | zero => simpa [b] using spoke i
+      | succ j => simpa [b] using hard i j (fun h => ne (congrArg Fin.succ h))
+  have inj : Function.Injective (fun i => e (b i)) := by
+    intro i j eq
+    by_contra ne
+    exact block i j ne (by change e (b i)=e (b j) at eq; rw [eq]; exact Cheap.refl _ _ _)
+  obtain ⟨i,j,ne,h⟩:=p4 _ inj
+  exact block i j ne h
+
+omit [Fintype Q] [DecidableEq Q] in
+theorem noTriple {M : DFA α Q} {a : α} {e : I→Q} {c : Q→I}
+    (entry : ∀ q,M.step q a=e (c q)) (v : List α)
+    {D E : ℕ} (p4 : PairIn M 4 D) (cost : D+v.length+1≤E)
+    (g : Fin 3→I) (z : I)
+    (spoke : ∀ i,Blocked M e D (ret M e c v (g i)) z) :
+    ¬∀ i j,i≠j → Blocked M e E (g i) (g j) := by
+  intro hard
+  apply commonFour p4 (fun i => ret M e c v (g i)) z spoke
+  intro i j ne h
+  exact hard i j ne (pushReturn entry v cost h)
+
+omit [DecidableEq Q] in
+theorem tripleCount (M : DFA α Q) (hs : M.IsSynchronizing)
+    (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
+    (a : α) (e : I → Q) (c : Q → I) (onto : Function.Surjective c)
+    (entry : ∀ q,M.step q a=e (c q)) (E : ℕ) (B : Finset I) (pos : B.Nonempty)
+    (cheap : Clique M e E B)
+    (test : (∀ g : Fin 3→I,(∀ i j,i≠j → Blocked M e E (g i) (g j)) → ∃ i,g i∈B) ∨
+      (∀ g : Fin 3→I,(∀ i j,i≠j → Blocked M e E (g i) (g j)) → ∀ i,g i∉B)) :
+    PairIn M 3 (E+Fintype.card Q) := by
+  obtain ⟨x,hx⟩:=pos
+  rcases test with some | none
+  · let f (i : I) : ℚ := if i∈B then 2 else -1
+    apply affine M hs reach a e c onto entry E 3 (by decide) f ⟨x,by simp [f,hx]⟩
+    intro g hard
+    obtain ⟨j,hj⟩:=some g hard
+    have eq (i : Fin 3) : g i∈B ↔ i=j := by
+      refine ⟨fun hu => ?_,fun h => h.symm ▸ hj⟩
+      by_contra ne
+      exact hard i j ne (cheap _ hu _ hj)
+    have form (i : Fin 3) : f (g i) = (if i=j then (3:ℚ) else 0)-1 := by
+      unfold f
+      simp only [eq]
+      split <;> norm_num
+    simp [form,sum_sub_distrib]
+  · let f (i : I) : ℚ := if i∈B then 1 else 0
+    apply affine M hs reach a e c onto entry E 3 (by decide) f ⟨x,by simp [f,hx]⟩
+    intro g hard
+    exact sum_eq_zero (fun i _ => if_neg (none g hard i))
+
+end LongReturns.Window57
+
+namespace LongReturns.Window57
+open Finset CommonCore
+variable {I : Type} [Fintype I] [DecidableEq I]
+
+def layers (h : ℕ) := h*(h+3)/2
+
+theorem layers_succ (h : ℕ) : layers (h+1)=layers h+(h+2) := by
+  unfold layers
+  rw [show (h+1)*(h+1+3)=h*(h+3)+2*(h+2) by ring]
+  omega
+
+def PushLayer (R : ℕ→I→I→Prop) :=
+  ∀ m : ℕ,∀ U : Finset I,U.Nonempty → U≠univ →
+    ∃ (g : I→I) (i : I), i∈U ∧ g i∉U ∧ (∀ j,g j=g i → j=i) ∧
+      ∀ a b,R m (g a) (g b) → R (m+1) a b
+
+omit [Fintype I] [DecidableEq I] in
+private theorem restrictHardHajnalEscape {R : ℕ→I→I→Prop}
+    (more : ∀ m n : ℕ,m≤n → ∀ i j,R m i j → R n i j)
+    {X : Finset I} {m n : ℕ} (le : m≤n) (hard : Independent (R n) X) :
+    Independent (R m) X :=
+  fun i hi j hj ne h => hard i hi j hj ne (more m n le i j h)
+
+omit [Fintype I] in
+private theorem moveHardHajnalEscape {R : ℕ→I→I→Prop}
+    (refl : ∀ m i,R m i i) {m : ℕ} {g : I→I}
+    (push : ∀ a b,R m (g a) (g b) → R (m+1) a b)
+    {X : Finset I} (hard : Independent (R (m+1)) X) :
+    (X.image g).card=X.card ∧ Independent (R m) (X.image g) := by
+  constructor
+  · apply card_image_iff.mpr
+    intro i hi j hj eq
+    by_contra ne
+    exact hard i hi j hj ne (push i j (by rw [eq];exact refl _ _))
+  intro x hx y hy ne h
+  obtain ⟨i,hi,rfl⟩:=mem_image.mp hx
+  obtain ⟨j,hj,rfl⟩:=mem_image.mp hy
+  exact hard i hi j hj (fun eq => ne (congrArg g eq)) (push _ _ h)
+
+set_option maxHeartbeats 1400000 in
+theorem hajnalStep (R : ℕ→I→I→Prop)
+    (refl : ∀ m i,R m i i)
+    (more : ∀ m n : ℕ,m≤n → ∀ i j,R m i j → R n i j)
+    (shift : PushLayer R)
+    (m h : ℕ) (pos : 0<h) (small : 2*h<Fintype.card I)
+    (cap : ∀ X : Finset I,Independent (R m) X → X.card+h≤Fintype.card I) :
+    ∀ X : Finset I,Independent (R (m+(h+1))) X → X.card+(h+1)≤Fintype.card I := by
+  classical
+  intro X hard
+  by_contra! large
+  have up:=cap X (restrictHardHajnalEscape more (by omega) hard)
+  have xc : X.card=Fintype.card I-h:=by omega
+  let F (j : ℕ):=univ.filter (fun Y : Finset I =>
+    Y.card=X.card ∧ Independent (R (m+j)) Y)
+  have incl {i j : ℕ} (ij : i≤j) : F j⊆F i := by
+    intro Y hy
+    obtain ⟨ok,cc,ind⟩:=mem_filter.mp hy
+    exact mem_filter.mpr ⟨ok,cc,restrictHardHajnalEscape more (by omega) ind⟩
+  have xmem : X∈F (h+1) := mem_filter.mpr ⟨mem_univ _,rfl,hard⟩
+  let holes (j : ℕ) := univ.filter (fun i => ∃ Y∈F j,i∉Y)
+  have hiff (i : I) (j : ℕ) : i∈holes j ↔ ∃ Y∈F j,i∉Y := by simp [holes]
+  have bottom : h≤(holes (h+1)).card := by
+    have sub : Xᶜ⊆holes (h+1) := fun i hi => (hiff _ _).mpr ⟨X,xmem,mem_compl.mp hi⟩
+    have b:=card_le_card sub
+    rw [card_compl] at b
+    omega
+  obtain ⟨C,U,all,_,bound⟩:=hajnal (R m) X.card
+    (fun Y hy => by have :=cap Y hy;omega)
+    (F 0) ⟨X,incl (by omega) xmem⟩ (fun Y hy => (mem_filter.mp hy).2)
+  have top : (holes 0).card≤2*h := by
+    have sub : holes 0⊆Cᶜ := by
+      intro i hi
+      obtain ⟨Y,mem,off⟩:=(hiff _ _).mp hi
+      exact mem_compl.mpr (fun inside => off ((all i).mp inside Y mem))
+    have b:=card_le_card sub
+    rw [card_compl] at b
+    have := U.card_le_univ
+    omega
+  have step (j : ℕ) (jl : j≤h) : (holes (j+1)).card<(holes j).card := by
+    have pos' : (holes (j+1)).Nonempty := by
+      have sub : holes (h+1)⊆holes (j+1) := by
+        intro i hi
+        obtain ⟨Y,mem,off⟩:=(hiff _ _).mp hi
+        exact (hiff _ _).mpr ⟨Y,incl (by omega) mem,off⟩
+      exact (card_pos.mp (by omega : 0<(holes (h+1)).card)).mono sub
+    have proper : holes (j+1)≠univ := by
+      have sub : holes (j+1)⊆holes 0 := by
+        intro i hi
+        obtain ⟨Y,mem,off⟩:=(hiff _ _).mp hi
+        exact (hiff _ _).mpr ⟨Y,incl (by omega) mem,off⟩
+      intro eq
+      have b:=card_le_card sub
+      rw [eq,card_univ] at b
+      omega
+    obtain ⟨g,i,hi,out,uniq,push⟩:=shift (m+j) (holes (j+1)) pos' proper
+    apply card_lt_card
+    constructor
+    · intro t ht
+      obtain ⟨Y,mem,off⟩:=(hiff _ _).mp ht
+      exact (hiff _ _).mpr ⟨Y,incl (by omega) mem,off⟩
+    intro back
+    obtain ⟨Y,mem,off⟩:=(hiff _ _).mp hi
+    obtain ⟨_,yc,yh⟩:=mem_filter.mp mem
+    rw [←Nat.add_assoc] at yh
+    obtain ⟨eq,ind⟩:=moveHardHajnalEscape refl push yh
+    apply out
+    apply back
+    apply (hiff _ _).mpr
+    refine ⟨Y.image g,mem_filter.mpr ⟨mem_univ _,eq.trans yc,ind⟩,?_⟩
+    intro bad
+    obtain ⟨z,hz,e⟩:=mem_image.mp bad
+    exact off (uniq z e ▸ hz)
+  have count (j : ℕ) (jl : j≤h+1) : (holes j).card+j≤2*h := by
+    induction j with
+    | zero => simpa using top
+    | succ j ih =>
+      have := ih (by omega)
+      have := step j (by omega)
+      omega
+  have :=count (h+1) le_rfl
+  omega
+
+theorem hajnalEscape (R : ℕ→I→I→Prop)
+    (refl : ∀ m i,R m i i)
+    (more : ∀ m n : ℕ,m≤n → ∀ i j,R m i j → R n i j)
+    (shift : PushLayer R)
+    (start : ∃ x y,x≠y ∧ R 0 x y)
+    (h : ℕ) (small : 2*h<Fintype.card I) :
+    ∀ X : Finset I,Independent (R (layers h)) X → X.card+h<Fintype.card I := by
+  induction h with
+  | zero =>
+    intro X hard
+    obtain ⟨x,y,ne,e⟩:=start
+    have lt : X⊂univ := by
+      refine ⟨subset_univ _,?_⟩
+      intro full
+      exact hard x (full (mem_univ _)) y (full (mem_univ _)) ne e
+    simpa using card_lt_card lt
+  | succ h ih =>
+    have prev:=ih (by omega)
+    rw [layers_succ]
+    intro X hard
+    have :=hajnalStep R refl more shift (layers h) (h+1) (by omega) small
+      (fun Y hy => by have :=prev Y hy;omega) X hard
+    omega
+
+end LongReturns.Window57
+
+namespace LongReturns.Window57
+open Finset OrbitWindow SaturatedRows ChromaticFive SplitEleven Window55 CommonCore
+open SplitWindow (inc)
+variable {α Q : Type} [DecidableEq Q]
+
+private theorem tenSize (p q : ℕ) (sum : p+q=9) : p*(q/2)≤10 := by
+  have b : p≤9:=by omega
+  rw [show q=9-p by omega]
+  interval_cases p <;> decide
+
+omit [DecidableEq Q] in
+private theorem reverseExit {M : DFA α Q} {e : I→Q} {c : Q→I} {k : ℕ}
+    {V : Finset I} (cv : Cell M e c k V)
+    (W : Finset V) (pos : W.Nonempty) (proper : W≠univ) :
+    ∃ (g : Letter α k) (i : V),i∉W ∧
+      (⟨(action M e c k).step i.val g,cellStep cv _ i.property g⟩:V)∈W := by
+  obtain ⟨i,_,off⟩:=not_subset.mp (show ¬univ⊆W from
+    fun f => proper (Subset.antisymm (subset_univ _) f))
+  obtain ⟨j,hj⟩:=pos
+  obtain ⟨w,eq⟩:=cv.2.2.2 _ i.property _ j.property
+  by_contra! all
+  have no (u : List (Letter α k)) :
+      (⟨(action M e c k).evalFrom i.val u,cellWord cv _ i.property u⟩:V)∉W := by
+    induction u using List.reverseRecOn with
+    | nil => exact off
+    | append_singleton w g ih =>
+      have h:=all g ⟨_,cellWord cv _ i.property w⟩ ih
+      exact (show (⟨(action M e c k).evalFrom i.val (w++[g]),cellWord cv _ i.property _⟩:V)=
+        ⟨_,cellStep cv _ (cellWord cv _ i.property w) g⟩ from
+          Subtype.ext (by simp only [DFA.evalFrom_of_append];rfl)).symm ▸ h
+  apply no w
+  rwa [show (⟨_,cellWord cv _ i.property w⟩:V)=j from Subtype.ext eq]
+
+set_option maxHeartbeats 1700000 in
+private theorem halfRow {M : DFA α Q} {a : α} {e : I→Q} {c : Q→I}
+    (entry : ∀ q,M.step q a=e (c q)) {k : ℕ}
+    (perm : ∀ u : List α,u.length≤k → Function.Injective (ret M e c u))
+    {V : Finset I} (cv : Cell M e c k V) (size : V.card≤8)
+    {P T : ℕ} (p3 : PairIn M 3 P) (cost : P+10*(k+1)≤T)
+    {x y : I} (hx : x∈V) (hy : y∈V) (no : Blocked M e T x y)
+    (z : I) (X : Finset V) (bad : ∀ t∈X,Blocked M e P z t.val) :
+    X.card≤V.card/2 := by
+  let R (m : ℕ) (i j : V):= i=j ∨
+    ∀ d : ℕ,d+m*(k+1)≤T → Blocked M e d i.val j.val
+  have refl (m : ℕ) (i : V) : R m i i:=Or.inl rfl
+  have more (m n : ℕ) (le : m≤n) (i j : V) (h : R m i j) : R n i j:=by
+    exact h.imp_right (fun b d dc => b d
+      ((Nat.add_le_add_left (Nat.mul_le_mul_right _ le) _).trans dc))
+  have start : ∃ x y,x≠y ∧ R 0 x y := by
+    refine ⟨⟨x,hx⟩,⟨y,hy⟩,?_,Or.inr ?_⟩
+    · intro eq
+      have h : x=y:=congrArg Subtype.val eq
+      exact no (by rw [h];exact Cheap.refl _ _ _)
+    exact fun d dc h => no (inc h (by omega))
+  have shift : PushLayer R := by
+    intro m W pos proper
+    obtain ⟨g,i,off,inside⟩:=reverseExit cv W pos proper
+    let f (t : V) : V := ⟨_,cellStep cv _ t.property g⟩
+    have inj : Function.Injective f := by
+      intro a b eq
+      exact Subtype.ext (perm g.val g.property (congrArg Subtype.val eq))
+    let F:=Equiv.ofBijective f ⟨inj,Finite.surjective_of_injective inj⟩
+    refine ⟨F.symm,F i,inside,by simpa using off,fun _ eq => F.symm.injective eq,?_⟩
+    intro u v edge
+    rcases edge with eq|b
+    · exact Or.inl (F.symm.injective eq)
+    right
+    intro d dc
+    have h:=b (d+1*(k+1)) (by rw [Nat.add_mul] at dc;omega)
+    have hard:=pushHard entry (R:=d) (N:=1) le_rfl (w:=[g]) le_rfl h
+    change Blocked M e d (F (F.symm u)).val (F (F.symm v)).val at hard
+    simpa using hard
+  let h:=(V.card-1)/2
+  have vc : Fintype.card V=V.card:=Fintype.card_coe _
+  have vp:=card_pos.mpr cv.1
+  have small : 2*h<Fintype.card V:=by dsimp [h];omega
+  have pay : layers h≤10 := by
+    have b : h≤3:=by dsimp [h];omega
+    interval_cases h <;> decide
+  have ind : Independent (R (layers h)) X := by
+    intro i hi j hj ne edge
+    have left : Blocked M e P i.val z:=fun c => bad i hi c.symm
+    have right : Blocked M e P j.val z:=fun c => bad j hj c.symm
+    exact (edge.resolve_left ne) P
+      ((Nat.add_le_add_left (Nat.mul_le_mul_right _ pay) _).trans cost)
+      (common p3 left right)
+  have b:=hajnalEscape R refl more shift start h small X ind
+  dsimp [h] at b
+  omega
+
+set_option maxHeartbeats 1400000 in
+theorem tenAcross {M : DFA α Q} {a : α} {e : I→Q} {c : Q→I}
+    (entry : ∀ q,M.step q a=e (c q)) {k : ℕ}
+    (perm : ∀ u : List α,u.length≤k → Function.Injective (ret M e c u))
+    {U V : Finset I} (cu : Cell M e c k U) (cv : Cell M e c k V)
+    (cop : Nat.Coprime U.card V.card) (sum : U.card+V.card=9)
+    {P T : ℕ} (p3 : PairIn M 3 P) (cost : P+10*(k+1)≤T)
+    (hard : ∃ i∈U,∃ j∈V,Blocked M e T i j) :
+    Clique M e T V := by
+  classical
+  obtain ⟨i,hi,j,hj,ed⟩:=hard
+  intro x hx y hy
+  by_contra no
+  let K:=(U ×ˢ V).filter (fun p => Blocked M e P p.1 p.2)
+  have sub : K⊆U ×ˢ V:=filter_subset _ _
+  have row (z : I) : (K.filter (fun p => p.1=z)).card≤V.card/2 := by
+    let X:=univ.filter (fun t : V => Blocked M e P z t.val)
+    have ub:=halfRow entry perm cv (by have :=card_pos.mpr cu.1;omega) p3 cost hx hy no z X
+      (fun t ht => (mem_filter.mp ht).2)
+    have low : K.filter (fun p => p.1=z)⊆X.image (fun t : V => (z,t.val)) := by
+      rintro ⟨r,s⟩ mem
+      obtain ⟨hm,eq⟩:=mem_filter.mp mem
+      change r=z at eq
+      subst r
+      obtain ⟨sv,h⟩:=mem_filter.mp hm
+      exact mem_image.mpr ⟨⟨s,(mem_product.mp sv).2⟩,mem_filter.mpr ⟨mem_univ _,h⟩,rfl⟩
+    exact (card_le_card low).trans (card_image_le.trans ub)
+  have kc : K.card≤10 := by
+    rw [card_eq_sum_card_fiberwise (s:=K) (t:=U) (f:=Prod.fst)
+      (fun z hz => (mem_product.mp (sub hz)).1)]
+    have c:=sum_le_sum (s:=U) (fun z (_:z∈U) => row z)
+    simp only [sum_const,nsmul_eq_mul] at c
+    exact c.trans (tenSize _ _ sum)
+  have toV : ∃ r∈V,Cheap M P (e i) (e r) := by
+    by_contra! off
+    have l : Blocked M e P x i:=fun c => off x hx c.symm
+    have r : Blocked M e P y i:=fun c => off y hy c.symm
+    exact no (inc (common p3 l r) (by omega))
+  obtain ⟨r,hr,ok⟩:=toV
+  let D:=action M e c k
+  let A : DFA (Letter α k) (I×I) := ⟨fun t g => (D.step t.1 g,D.step t.2 g),(i,j),Set.univ⟩
+  have forms (w : List (Letter α k)) : A.evalFrom (i,j) w=(D.evalFrom i w,D.evalFrom j w) := by
+    induction w using List.reverseRecOn with
+    | nil => rfl
+    | append_singleton w g ih =>
+      rw [DFA.evalFrom_of_append,DFA.evalFrom_of_append,DFA.evalFrom_of_append,ih];rfl
+  obtain ⟨v,_,vi,vj⟩:=productOrbit D U V cop (fun g => perm g.val g.property)
+    (cellStep cu) (cellStep cv) cu.2.2.2 cv.2.2.2 i hi j hj i hi r hr
+  obtain ⟨w,out,wl⟩:=LongReturns.short_exit A (i,j) K
+    ⟨v,by rw [forms,vi,vj];exact fun bad => (mem_filter.mp bad).2 ok⟩
+  rw [forms] at out
+  exact out (mem_filter.mpr ⟨mem_product.mpr ⟨cellWord cu i hi w,cellWord cv j hj w⟩,
+    pushHard entry cost (wl.trans kc) ed⟩)
+
+end LongReturns.Window57
+
+namespace LongReturns.Window57
+open Finset OrbitWindow SaturatedRows ChromaticFive SplitEleven Window55
+open SplitWindow (inc Invar)
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+
+private theorem threeGhost {V : Finset I} (vc : V.card=3) {x y : I}
+    (hx : x∈V) (hy : y∈V) (ne : x≠y) :
+    ∃ z∈V, V.erase z=({x,y}:Finset I) := by
+  have sub : ({x,y}:Finset I)⊆V:=insert_subset_iff.mpr ⟨hx,singleton_subset_iff.mpr hy⟩
+  obtain ⟨z,hz⟩:=card_pos.mp (show 0<(V\({x,y}:Finset I)).card by
+    rw [card_sdiff_of_subset sub,vc,card_pair ne];decide)
+  obtain ⟨inV,out⟩:=mem_sdiff.mp hz
+  refine ⟨z,inV,?_⟩
+  symm
+  apply eq_of_subset_of_card_le
+  · intro u hu
+    exact mem_erase.mpr ⟨fun eq => out (eq ▸ hu),sub hu⟩
+  rw [card_erase_of_mem inV,vc,card_pair ne]
+
+omit [Fintype Q] [DecidableEq Q] in
+theorem tripleEdge {M : DFA α Q} {a : α} {e : I→Q} {c : Q→I}
+    (entry : ∀ q,M.step q a=e (c q)) {k : ℕ}
+    (perm : ∀ u : List α,u.length≤k → Function.Injective (ret M e c u))
+    {V : Finset I} (cv : Cell M e c k V) (vc : V.card=3)
+    {P T : ℕ} {x y : I} (hx : x∈V) (hy : y∈V) (ne : x≠y)
+    (cheap : Cheap M P (e x) (e y)) (cost : P+2*(k+1)≤T) :
+    Clique M e T V := by
+  obtain ⟨z,hz,ghost⟩:=threeGhost vc hx hy ne
+  intro i hi j hj
+  by_contra hard
+  have ij : i≠j:=fun h => hard (by rw [h];exact Cheap.refl _ _ _)
+  obtain ⟨r,hr,hole⟩:=threeGhost vc hi hj ij
+  have ir : i≠r:=(mem_erase.mp (show i∈V.erase r by rw [hole];simp)).1
+  have jr : j≠r:=(mem_erase.mp (show j∈V.erase r by rw [hole];simp)).1
+  let D:=action M e c k
+  obtain ⟨v,vh⟩:=cv.2.2.2 r hr z hz
+  obtain ⟨w,out,wl⟩:=LongReturns.short_exit D r (V.erase z)
+    ⟨v,by change (action M e c k).evalFrom r v∉V.erase z;rw [vh];exact notMem_erase _ _⟩
+  rw [card_erase_of_mem hz,vc] at wl
+  have rz : D.evalFrom r w=z := by
+    by_contra no
+    exact out (mem_erase.mpr ⟨no,cellWord cv r hr w⟩)
+  obtain ⟨f,hf⟩:=GenericHoles.eval_perm D (fun g => perm g.val g.property) w
+  have kept (t : I) (ht : t∈V) (tr : t≠r) : D.evalFrom t w=x ∨ D.evalFrom t w=y := by
+    have tz : D.evalFrom t w≠z:=by
+      rw [←rz,hf,hf]
+      exact fun h => tr (f.injective h)
+    have mem : D.evalFrom t w∈V.erase z:=mem_erase.mpr ⟨tz,cellWord cv t ht w⟩
+    rw [ghost] at mem
+    simpa only [mem_insert,mem_singleton] using mem
+  apply pushHard entry cost (show w.length≤2 by omega) (show Blocked M e T i j from hard)
+  change Cheap M P (e (D.evalFrom i w)) (e (D.evalFrom j w))
+  rcases kept i hi ir with p|p <;> rcases kept j hj jr with q|q <;> rw [p,q]
+  · exact Cheap.refl _ _ _
+  · exact cheap
+  · exact cheap.symm
+  · exact Cheap.refl _ _ _
+
+omit [Fintype Q] in
+theorem tripleCell {M : DFA α Q} {a : α} {e : I→Q} {c : Q→I}
+    (entry : ∀ q,M.step q a=e (c q)) {k : ℕ}
+    (perm : ∀ u : List α,u.length≤k → Function.Injective (ret M e c u))
+    {V : Finset I} (cv : Cell M e c k V) (vc : V.card=3)
+    {P T : ℕ} (p3 : PairIn M 3 P) (cost : P+2*(k+1)≤T) :
+    Clique M e T V := by
+  obtain ⟨col,ok⟩:=OddCycle.pull M e _ _ (OddCycle.fourPaint M P p3) V (by omega)
+  have big : (univ:Finset (Fin 2)).card<V.card:=by simp [vc]
+  obtain ⟨x,hx,y,hy,ne,eq⟩:=exists_ne_map_eq_of_card_lt_of_maps_to big
+    (fun i (_ : i∈V) => mem_univ (col i))
+  exact tripleEdge entry perm cv vc hx hy ne (ok x hx y hy eq) cost
+
+set_option maxHeartbeats 2000000 in
+theorem twoTail (M : DFA α Q) (hs : M.IsSynchronizing)
+    (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
+    (a : α) (e : I→Q) (c : Q→I) (onto : Function.Surjective c)
+    (entry : ∀ q,M.step q a=e (c q))
+    (k : ℕ) (perm : ∀ u : List α,u.length≤k → Function.Injective (ret M e c u))
+    (v : List α) (vd : v.length+1≤2*(k+1)) (x y : I) (ne : x≠y)
+    (hit : ret M e c v x=ret M e c v y) (st : Invar M e c k ({x,y}:Finset I))
+    (A C : Finset I) (ca : Cell M e c k A) (cc : Cell M e c k C)
+    (cover : ∀ i,i∈A ∨ i∈C ∨ i∈({x,y}:Finset I)) (size : A.card+C.card=9)
+    (P : ℕ) (p3 : PairIn M 3 P) (T : ℕ) (cost : P+10*(k+1)≤T)
+    (rest : ∀ U V : Finset I, (U=A ∧ V=C ∨ U=C ∧ V=A) →
+      U.card=3 → V.card=6 →
+      (∃ i∈U,∃ j∈({x,y}:Finset I), Blocked M e T i j) →
+      (∀ i∈V,∀ j∈({x,y}:Finset I), Cheap M T (e i) (e j)) →
+      (∃ i∈U,∃ j∈V, Blocked M e T i j) →
+      PairIn M 2 (T+Fintype.card Q)) : PairIn M 2 (T+Fintype.card Q) := by
+  let B:Finset I:={x,y}
+  have bc : B.card=2:=card_pair ne
+  have pos : B.Nonempty := card_pos.mp (by omega)
+  let f:=ret M e c v
+  have same (i : I) (hi : i∈B) : f i=f x := by
+    rcases mem_insert.mp hi with h|h
+    · rw [h]
+    rw [mem_singleton.mp h]
+    exact hit.symm
+  have cl : Clique M e T B := by
+    intro i hi j hj
+    apply pushReturn entry v (P:=P) (by omega)
+    change Cheap M P (e (f i)) (e (f j))
+    rw [same _ hi,same _ hj]
+    exact Cheap.refl _ _ _
+  let touches (U : Finset I):=∃ i∈U,∃ j∈B,Blocked M e T i j
+  have avoid (U : Finset I) (h : ¬touches U) (i : I) (hi : i∈U) (j : I) (hj : j∈B) :
+      Cheap M T (e i) (e j) := by
+    by_contra no
+    exact h ⟨i,hi,j,hj,no⟩
+  have meet (U : Finset I) (cu : Cell M e c k U) (small : U.card≤9) (h : touches U) :
+      ∀ i∈U,Blocked M e P (f i) (f x) := by
+    exact collapseEdge entry hit st cu (by
+      have bound:=Nat.mul_le_mul_right (k+1) (show U.card-1≤8 by omega)
+      omega) h
+  have link (i j : I) (u : Blocked M e P (f i) (f x)) (z : Blocked M e P (f j) (f x)) :
+      Cheap M T (e i) (e j) :=
+    pushReturn entry v (by omega : P+v.length+1≤T) (common p3 u z)
+  have solve (U V : Finset I) (choice : U=A ∧ V=C ∨ U=C ∧ V=A)
+      (cu : Cell M e c k U) (cv : Cell M e c k V) (hu : touches U) :
+      PairIn M 2 (T+Fintype.card Q) := by
+    have all (i : I) : i∈U ∨ i∈V ∨ i∈B := by
+      have h:=cover i
+      change i∈A ∨ i∈C ∨ i∈B at h
+      rcases choice with ⟨rfl,rfl⟩|⟨rfl,rfl⟩ <;> tauto
+    have sum : U.card+V.card=9 := by
+      rcases choice with ⟨rfl,rfl⟩|⟨rfl,rfl⟩ <;> omega
+    have onU:=meet U cu (by omega) hu
+    have cheapU : Clique M e T U:=fun i hi j hj => link i j (onU i hi) (onU j hj)
+    by_cases hv : touches V
+    · have onV:=meet V cv (by omega) hv
+      have outside (i : I) (hi : i∉B) : Blocked M e P (f i) (f x) := by
+        rcases all i with t|t|t
+        · exact onU i t
+        · exact onV i t
+        · contradiction
+      exact finishCut M hs reach a e c onto entry T B cl
+        (fun i hi j hj => link i j (outside i hi) (outside j hj))
+    have vb:=avoid V hv
+    by_cases cross : ∃ i∈U,∃ j∈V,Blocked M e T i j
+    · obtain ⟨_,good⟩:=amounts _ _ (card_pos.mpr cu.1) (card_pos.mpr cv.1) sum
+      by_cases except : U.card=3 ∧ V.card=6
+      · exact rest U V choice except.1 except.2 hu vb cross
+      have cheapV : Clique M e T V := by
+        rcases good with cop|bad
+        · exact tenAcross entry perm cu cv cop sum p3 cost cross
+        rcases bad with ⟨u3,v6⟩|⟨_,v3⟩
+        · exact False.elim (except ⟨u3,v6⟩)
+        exact tripleCell entry perm cv v3 p3 (by omega)
+      apply finishCut M hs reach a e c onto entry T U cheapU
+      intro i hi j hj
+      rcases (all i).resolve_left hi with a|a <;> rcases (all j).resolve_left hj with b|b
+      · exact cheapV i a j b
+      · exact vb i a j b
+      · exact (vb j b i a).symm
+      · exact cl i a j b
+    have sub : U⊆U∪B := subset_union_left
+    apply pairSign M hs reach a e c onto entry T (U∪B) (cu.1.mono sub) U sub cheapU
+    · intro i hi j hj
+      have lift (t : I) (ht : t∈(U∪B)\U) : t∈B :=
+        (mem_union.mp (mem_sdiff.mp ht).1).resolve_left (mem_sdiff.mp ht).2
+      exact cl i (lift i hi) j (lift j hj)
+    intro i hi j hj
+    have outside:=mem_compl.mp hj
+    have jv : j∈V := by
+      rcases all j with t|t|t
+      · exact (outside (sub t)).elim
+      · exact t
+      exact (outside (mem_union_right _ t)).elim
+    rcases mem_union.mp hi with ui|bi
+    · by_contra no
+      exact cross ⟨i,ui,j,jv,no⟩
+    exact (vb j jv i bi).symm
+  by_cases left : touches A
+  · exact solve A C (.inl ⟨rfl,rfl⟩) ca cc left
+  by_cases right : touches C
+  · exact solve C A (.inr ⟨rfl,rfl⟩) cc ca right
+  apply pairSign M hs reach a e c onto entry T B pos B (by rfl) cl
+  · intro i hi
+    exact ((mem_sdiff.mp hi).2 (mem_sdiff.mp hi).1).elim
+  intro i hi j hj
+  rcases cover j with h|h|h
+  · exact (avoid A left j h i hi).symm
+  · exact (avoid C right j h i hi).symm
+  exact cl i hi j h
+
+end LongReturns.Window57
+
+namespace LongReturns.Window57
+open Finset OrbitWindow SaturatedRows ChromaticFive SplitEleven Window55
+open SplitWindow (inc Invar)
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+
+omit [DecidableEq Q] in
+set_option maxHeartbeats 1900000 in
+theorem threeSix (M : DFA α Q) (hs : M.IsSynchronizing)
+    (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
+    (a : α) (e : I→Q) (c : Q→I) (onto : Function.Surjective c)
+    (entry : ∀ q,M.step q a=e (c q))
+    (k : ℕ) (perm : ∀ u : List α,u.length≤k → Function.Injective (ret M e c u))
+    (v : List α) (x y : I)
+    (hit : ret M e c v x=ret M e c v y) (st : Invar M e c k ({x,y}:Finset I))
+    (A C : Finset I) (ca : Cell M e c k A) (cc : Cell M e c k C)
+    (cover : ∀ i,i∈A ∨ i∈C ∨ i∈({x,y}:Finset I)) (sa : A.card=3) (sc : C.card=6)
+    (D : ℕ) (p4 : PairIn M 4 D) (T : ℕ) (cost : D+v.length+1+2*(k+1)≤T)
+    (high : ∃ i∈A,∃ j∈({x,y}:Finset I),Blocked M e T i j) :
+    PairIn M 3 (D+v.length+1+5*(k+1)+Fintype.card Q) := by
+  let B:=({x,y}:Finset I)
+  let E:=D+v.length+1+5*(k+1)
+  have spokes:=collapseEdge entry hit st ca (P:=D) (by rw [sa];exact cost) high
+  have price : Cheap M E (e x) (e y) :=
+    pushReturn entry v (P:=0) (by omega) (by rw [hit];exact Cheap.refl _ _ _)
+  have cheap : Clique M e E B := by
+    intro i hi j hj
+    simp only [B,mem_insert,mem_singleton] at hi hj
+    rcases hi with rfl|rfl <;> rcases hj with rfl|rfl
+    · exact Cheap.refl _ _ _
+    · exact price
+    · exact price.symm
+    · exact Cheap.refl _ _ _
+  apply tripleCount M hs reach a e c onto entry E B (by simp [B]) cheap
+  by_cases cross : ∃ i∈C,∃ j∈B,Blocked M e E i j
+  · have more:=collapseEdge entry hit st cc (P:=D) (T:=E) (by rw [sc]) cross
+    left
+    intro g hard
+    by_contra! none
+    apply noTriple entry v p4 (show D+v.length+1≤E by omega) g (ret M e c v x) _ hard
+    intro i
+    rcases cover (g i) with s | t | u
+    · exact spokes _ s
+    · exact more _ t
+    · exact (none i u).elim
+  have clique : Clique M e E A := by
+    let b : Fin 3 ≃ A := (Fintype.equivFinOfCardEq (by rw [Fintype.card_coe,sa])).symm
+    let g (i : Fin 3) := (b i).val
+    have no:=noTriple entry v p4 le_rfl g (ret M e c v x) (fun i => spokes _ (b i).property)
+    unfold Blocked at no
+    push Not at no
+    obtain ⟨i,j,ne,h⟩:=no
+    exact tripleEdge entry perm ca sa (b i).property (b j).property
+      (fun eq => ne (b.injective (Subtype.ext eq))) h (by omega)
+  right
+  intro g hard i hi
+  have rest (j : Fin 3) (ne : j≠i) : g j∈A := by
+    rcases cover (g j) with s|t|u
+    · exact s
+    · exact (cross ⟨_,t,_,hi,hard j i ne⟩).elim
+    · exact (hard j i ne (cheap _ u _ hi)).elim
+  obtain ⟨j,m,jm⟩:=show ∃ j : Fin 3,∃ m : Fin 3,j≠i ∧ m≠i ∧ j≠m from by
+    fin_cases i
+    · exact ⟨1,2,by decide⟩
+    · exact ⟨0,2,by decide⟩
+    · exact ⟨0,1,by decide⟩
+  exact hard j m jm.2.2 (clique _ (rest j jm.1) _ (rest m jm.2.1))
+
+theorem twoOrbits (M : DFA α Q) (hs : M.IsSynchronizing)
+    (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
+    (a : α) (e : I→Q) (c : Q→I) (onto : Function.Surjective c)
+    (entry : ∀ q,M.step q a=e (c q))
+    (k : ℕ) (perm : ∀ u : List α,u.length≤k → Function.Injective (ret M e c u))
+    (v : List α) (vd : v.length+1≤2*(k+1)) (x y : I) (ne : x≠y)
+    (hit : ret M e c v x=ret M e c v y) (st : Invar M e c k ({x,y}:Finset I))
+    (A C : Finset I) (ca : Cell M e c k A) (cc : Cell M e c k C)
+    (cover : ∀ i,i∈A ∨ i∈C ∨ i∈({x,y}:Finset I)) (size : A.card+C.card=9)
+    (P D : ℕ) (p3 : PairIn M 3 P) (p4 : PairIn M 4 D) (le : D≤P) :
+    PairIn M 3 (D+v.length+1+5*(k+1)+Fintype.card Q) ∨
+    PairIn M 2 (P+10*(k+1)+Fintype.card Q) := by
+  by_cases early : PairIn M 3 (D+v.length+1+5*(k+1)+Fintype.card Q)
+  · exact .inl early
+  right
+  apply twoTail M hs reach a e c onto entry k perm v vd x y ne hit st A C ca cc cover size
+    P p3 _ le_rfl
+  intro U V sides us vs high _ _
+  exfalso
+  apply early
+  rcases sides with ⟨rfl,rfl⟩|⟨rfl,rfl⟩
+  · exact threeSix M hs reach a e c onto entry k perm v x y hit st U V ca cc cover
+      us vs D p4 _ (by omega) high
+  · exact threeSix M hs reach a e c onto entry k perm v x y hit st U V cc ca
+      (fun i => by have := cover i;tauto) us vs D p4 _ (by omega) high
+
+end LongReturns.Window57
+
+namespace LongReturns.Row56
+open Finset ChromaticFive OrbitWindow SaturatedRows SplitWindow
+variable {α Q I : Type} [Fintype Q] [DecidableEq Q] [Fintype I] [DecidableEq I]
+theorem forwardSplit (M : DFA α Q)
+    (reach : ∀ x y,∃ w : List α,M.evalFrom x w=y) (e : I → Q) (c : Q → I)
+    (einj : Function.Injective e) (onto : Function.Surjective c)
+    (l k : ℕ) (lk : l≤k) (O Z : Finset I) (znon : Z.Nonempty) (inc : Z⊂O) (proper : O≠univ)
+    (big : Invar M e c l O)
+    (forward : ∀ w : List α,w.length≤k → ∀ x∈O,ret M e c w x∈O) (small : Invar M e c l Z)
+    (cap : (pool c O).card<O.card+k+l) : False := by
+  classical
+  let V := O\Z
+  have vn : V.Nonempty := sdiff_nonempty.mpr (not_subset.mpr ((ssubset_iff_of_subset inc.le).mp inc))
+  have subV : V⊆O := sdiff_subset
+  have subZ : Z⊆O := inc.le
+  have vi : Invar M e c l V := by
+    intro s sl i
+    simp only [V,mem_sdiff,big s (by omega) i,small s sl i]
+  have bp : pool c O≠univ := by
+    obtain ⟨i,hi⟩ : ∃ i,i∉O := by by_contra! h; exact proper (eq_univ_of_forall h)
+    obtain ⟨q,eq⟩ := onto i
+    intro hp
+    have mem : q∈pool c O := hp ▸ mem_univ _
+    exact hi (eq ▸ (mem_filter.mp mem).2)
+  let B := ball M e O l
+  have subsetBall (X : Finset I) (sub : X⊆O) (Xinv : Invar M e c l X)
+      (q : Q) (hq : q∈ball M e X l) : q∈B ∧ c q∈X := by
+    obtain ⟨i,hi,w,wl,rfl⟩ := (ball_mem _ _ _ _ _).mp hq
+    exact ⟨(ball_mem _ _ _ _ _).mpr ⟨i,sub hi,w,wl,rfl⟩,(Xinv w wl i).mpr hi⟩
+  have eg (X : Finset I) (xn : X.Nonempty) (sub : X⊆O) (Xinv : Invar M e c l X) :
+      X.card+l≤(ball M e X l).card := by
+    have notAll : ball M e X l≠univ := by
+      intro eq
+      apply bp
+      apply eq_univ_of_forall;intro q
+      exact mem_filter.mpr ⟨mem_univ _,sub (subsetBall X sub Xinv q (eq ▸ mem_univ _)).2⟩
+    have h := short_ball M reach (X.image e) (ball M e X l) (xn.image _) notAll l (by
+      rintro q hq w wl
+      obtain ⟨i,hi,rfl⟩ := mem_image.mp hq
+      exact (ball_mem _ _ _ _ _).mpr ⟨i,hi,w,wl,rfl⟩)
+    rwa [card_image_of_injective _ einj] at h
+  have zball := eg Z znon subZ small
+  have vball := eg V vn subV vi
+  have dis : Disjoint (ball M e Z l) (ball M e V l) := by
+    apply disjoint_left.mpr;intro q hz hv
+    exact (mem_sdiff.mp (subsetBall V subV vi q hv).2).2 (subsetBall Z subZ small q hz).2
+  have union : ball M e Z l ∪ ball M e V l ⊆ B :=
+    union_subset (fun q h => (subsetBall Z subZ small q h).1) (fun q h => (subsetBall V subV vi q h).1)
+  have all := card_le_card union
+  rw [card_union_of_disjoint dis] at all
+  have bn : B.Nonempty := by
+    obtain ⟨i,hi⟩ := znon
+    exact ⟨e i,(ball_mem _ _ _ _ _).mpr ⟨i,subZ hi,[],by simp,rfl⟩⟩
+  have ext := short_ball M reach B (pool c O) bn bp (k-l) (by
+    intro q hq w wl
+    obtain ⟨i,hi,v,vl,rfl⟩ := (ball_mem _ _ _ _ _).mp hq
+    apply mem_filter.mpr;refine ⟨mem_univ _,?_⟩
+    have h := forward (v++w) (by simp;omega) i hi
+    simpa [ret,SaturatedRows.row,DFA.evalFrom_of_append] using h)
+  have cv : V.card=O.card-Z.card := card_sdiff_of_subset subZ
+  have le := card_le_card subZ
+  omega
+
+theorem exposeFast (M : DFA α Q)
+    (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
+    (e : I→Q) (c : Q→I) (onto : Function.Surjective c)
+    (v : List α) (x y : I) (xy : x≠y) (hit : ret M e c v x=ret M e c v y)
+    (k l h : ℕ) (lk : l≤k) (kh : k≤h) (money : Fintype.card Q<h+k+l+Fintype.card I)
+    (lo : 3≤Fintype.card I)
+    (fy : ∀ w : List α,w.length≤l → ret M e c w y=y)
+    (perm : ∀ w : List α,w.length≤k → Function.Injective (ret M e c w))
+    (X : Finset I) (xc : X.card+1=Fintype.card I) (hole : X=univ.erase x)
+    (avoid : ∀ w : List α,w.length≤h →
+        Set.InjOn (ret M e c w) (X : Set I) ∧
+        Set.InjOn (ret M e c v) ((X.image (ret M e c w)) : Set I)) :
+    ∃ w : List α,w.length≤h ∧ X.image (ret M e c w)=univ.erase y := by
+  by_contra! no
+  have same (w : List α) (wl : w.length≤h) : X.image (ret M e c w)=univ.erase x := by
+    obtain ⟨wi,ok⟩:=avoid w wl
+    have sz : (X.image (ret M e c w)).card+1=Fintype.card I := by rwa [card_image_iff.mpr wi]
+    exact (omits xy _ hit _ sz ok).resolve_right (no w wl)
+  have fixed (w : List α) (wl : w.length≤k) : ret M e c w x=x := by
+    have t:=same w (wl.trans kh)
+    have inj:=perm w wl
+    rw [hole,image_erase inj,image_univ_of_surjective (Finite.surjective_of_injective inj)] at t
+    by_contra ne
+    have bad : ret M e c w x∈univ.erase x:=mem_erase.mpr ⟨ne,mem_univ _⟩
+    rw [←t] at bad
+    exact notMem_erase _ _ bad
+  have ei : Function.Injective e := fun _ _ h' => perm [] (by simp) (congrArg c h')
+  have singleton (i : I) (f : ∀ w : List α,w.length≤l → ret M e c w i=i) :
+      Invar M e c l {i} := by
+    intro w wl j
+    simp only [mem_singleton]
+    exact ⟨fun eq => perm _ (wl.trans lk) (eq.trans (f _ wl).symm),fun eq => eq ▸ f w wl⟩
+  have big : Invar M e c l X := by
+    intro w wl i
+    rw [hole]
+    simp only [mem_erase,mem_univ,and_true]
+    exact not_congr (by simpa only [mem_singleton] using singleton x (fun s sl => fixed _ (sl.trans lk)) w wl i)
+  have forward (w : List α) (wl : w.length≤h) (i : I) (hi : i∈X) : ret M e c w i∈X := by
+    have p:=mem_image_of_mem (ret M e c w) hi
+    rw [same _ wl,←hole] at p
+    exact p
+  have sub : ({y} : Finset I) ⊂ X := by
+    refine ⟨singleton_subset_iff.mpr ?_,?_⟩
+    · rw [hole]
+      exact mem_erase.mpr ⟨xy.symm,mem_univ _⟩
+    · intro s
+      have := card_le_card s
+      rw [card_singleton] at this
+      omega
+  have np : X≠univ:=by intro eq; rw [eq,card_univ] at xc;omega
+  have prop : (pool c X)ᶜ≠univ:=by
+    obtain ⟨q,cq⟩:=onto y
+    intro eq
+    apply mem_compl.mp (show q∈(pool c X)ᶜ from eq ▸ mem_univ _)
+    exact mem_filter.mpr ⟨mem_univ _,by rw [cq];exact sub.1 (mem_singleton_self y)⟩
+  have one:=short_ball M reach {e x} (pool c X)ᶜ (singleton_nonempty _) prop k (by
+    intro q hq w wl
+    rw [mem_singleton.mp hq]
+    apply mem_compl.mpr
+    intro bad
+    have h' : ret M e c w x∈X:=(mem_filter.mp bad).2
+    rw [fixed w wl,hole] at h'
+    exact notMem_erase _ _ h')
+  rw [card_singleton,card_compl] at one
+  exact forwardSplit M reach e c ei onto l h (lk.trans kh) X {y}
+    (singleton_nonempty _) sub np big forward (singleton y fy) (by omega)
+end LongReturns.Row56
+
+namespace LongReturns.Window55
+open Finset OrbitWindow SplitWindow SaturatedRows
+variable {α Q : Type}
+
+theorem oneCell (M : DFA α Q) (e : Fin 11 → Q) (c : Q → Fin 11) (k : ℕ)
+    (perm : ∀ u : List α,u.length≤k → Function.Injective (ret M e c u))
+    (x y : Fin 11) (ne : x≠y) (st : Invar M e c k {x,y})
+    (cell : Cell M e c k ({x,y} : Finset (Fin 11))ᶜ) :
+    Two M e c k k ∨ ∀ u : List α,u.length≤k → ret M e c u x=x := by
+  by_cases fx : ∀ u : List α,u.length≤k → ret M e c u x=x
+  · exact .inr fx
+  push Not at fx
+  obtain ⟨u,ul,move⟩:=fx
+  have right : ret M e c u x=y:=by
+    have h:=(st u ul x).mpr (mem_insert_self _ _)
+    exact mem_singleton.mp ((mem_insert.mp h).resolve_left move)
+  have left : ret M e c u y=x:=by
+    have h:=(st u ul y).mpr (by simp)
+    exact (mem_insert.mp h).resolve_right (fun t => ne (perm _ ul (right.trans (mem_singleton.mp t).symm)))
+  let B : Finset (Fin 11):={x,y}
+  let D:=action M e c k
+  have path (i j : Fin 11) (same : i∈B ↔ j∈B) :
+      ∃ w : List (Letter α k),D.evalFrom i w=j := by
+    by_cases h : i∈B
+    · have t:=same.mp h
+      simp only [B,mem_insert,mem_singleton] at h t
+      rcases h with rfl|rfl <;> rcases t with rfl|rfl
+      · exact ⟨[],rfl⟩
+      · exact ⟨[⟨u,ul⟩],right⟩
+      · exact ⟨[⟨u,ul⟩],left⟩
+      · exact ⟨[],rfl⟩
+    exact cell.2.2.2 i (mem_compl.mpr h) j (mem_compl.mpr (fun t => h (same.mpr t)))
+  have closed (U : Finset (Fin 11)) (s : WeightedBallGrowth.Stable D (fun g => g.val.length≤k) U)
+      (i j : Fin 11) (hi : i∈U) (hj : j∉U) : ¬(i∈B ↔ j∈B) := by
+    intro eq
+    obtain ⟨w,rfl⟩:=path i j eq
+    apply hj
+    clear hj eq
+    induction w using List.reverseRecOn with
+    | nil => exact hi
+    | append_singleton w g ih =>
+      rw [DFA.evalFrom_of_append]
+      exact s _ ih g g.property
+  left
+  intro X Y xn sub yp sx sy
+  obtain ⟨i,hi⟩:=xn
+  obtain ⟨j,hj,nj⟩:=not_subset.mp sub.2
+  obtain ⟨t,nt⟩ : ∃ t,t∉Y:=by by_contra! h;exact yp (eq_univ_of_forall h)
+  have a:=closed X sx i j hi nj
+  have b:=closed Y sy i t (sub.1 hi) nt
+  have z:=closed Y sy j t hj nt
+  tauto
+
+end LongReturns.Window55
+
+namespace LongReturns.Window57
+open Finset OrbitWindow SaturatedRows ChromaticFive SplitEleven LowWord.Reuse Window55 Seven56 OddCycle
+open SplitWindow (inc Invar)
+open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+
+set_option maxRecDepth 4096 in
+set_option maxHeartbeats 3400000 in
+theorem closedPrice (M : DFA α Q) (hs : M.IsSynchronizing) (a : α)
+    (size : 64≤Fintype.card Q)
     (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
     (e : Fin 11→Q) (c : Q→Fin 11) (ei : Function.Injective e)
     (onto : Function.Surjective c) (entry : ∀ q,M.step q a=e (c q))
-    (v : List α) (lo : 19≤v.length) (hi : v.length≤23)
+    (v : List α) (bot : 1≤v.length) (depth : v.length≤(Fintype.card Q-11)/3+1)
     (bad : ¬Function.Injective (ret M e c v))
     (earlier : ∀ u : List α,u.length<v.length → Function.Injective (ret M e c u))
-    (small : (univ.image (fun q => M.evalFrom q (a::(v++[a])))).card≤10) :
-    ∃ w : List α,M.IsSynchronizingWord w ∧ w.length≤6084 := by
+    (x y : Fin 11) (ne : x≠y) (hit : ret M e c v x=ret M e c v y)
+    (h : ℕ) (le : h≤6)
+    (ten : h=0 ∨ PairIn M 10 (v.length+Fintype.card Q-7-h))
+    (k : ℕ) (kd : k+1≤v.length) (vd : v.length+1≤2*(k+1))
+    (route : (¬Trans M e c k ∧ Two M e c k k) ∨
+      (Invar M e c k ({x,y}:Finset (Fin 11)) ∧
+      (¬Cell M e c k ({x,y} : Finset (Fin 11))ᶜ →
+      ∃ A C : Finset (Fin 11), Cell M e c k A ∧ Cell M e c k C ∧
+      A.card+C.card=9 ∧ Disjoint A C ∧ A ∪ C=({x,y} : Finset (Fin 11))ᶜ))) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧ w.length+265+18*h≤30*v.length+10*(k+1)+65*Fintype.card Q := by
+  have pos : 1≤v.length:=by omega
+  let n:=Fintype.card Q
+  let d:=v.length
+  have lo : k<v.length:=by omega
+  let u10:=a::(v++[a])
+  have l10 : u10.length=d+2 := by simp [u10,d]
+  have r10 : (univ.image (fun q => M.evalFrom q u10)).card≤10 := by
+    let X := univ.image (ret M e c v)
+    have low : X.card≤10 := by
+      have up := X.card_le_univ
+      by_contra! fail
+      have eq : (univ.image (ret M e c v)).card=(univ : Finset (Fin 11)).card := by
+        change X.card=_
+        rw [card_univ,Fintype.card_fin]
+        rw [Fintype.card_fin] at up
+        omega
+      exact bad (by simpa [Set.injOn_univ] using card_image_iff.mp eq)
+    have sub : univ.image (fun q => M.evalFrom q u10) ⊆ X.image e := by
+      intro t ht
+      obtain ⟨q,_,rfl⟩ := mem_image.mp ht
+      refine mem_image.mpr ⟨_,mem_image_of_mem (ret M e c v) (mem_univ (c q)),?_⟩
+      rw [show u10=a::(v++[a]) from rfl,DFA.evalFrom_cons,entry,DFA.evalFrom_of_append]
+      exact (entry _).symm
+    exact (card_le_card sub).trans (card_image_le.trans low)
+  have rank : (univ.image (fun q => M.evalFrom q [a])).card≤11 := by
+    have sub : univ.image (fun q => M.evalFrom q [a]) ⊆ univ.image e := by
+      intro t ht
+      obtain ⟨q,_,rfl⟩ := mem_image.mp ht
+      exact mem_image.mpr ⟨c q,mem_univ _,(entry q).symm⟩
+    exact (card_le_card sub).trans (card_image_le.trans (by simp))
+  have p10 : PairIn M 10 (d+n-7-h) := by
+    rcases ten with zero|p
+    · subst h
+      apply SplitWindow.relax (start M hs u10 10 (by decide) (by omega) r10)
+      omega
+    exact p
+  obtain ⟨u9,l9,r9⟩:=Prices56.advance M 10 _ p10 u10 r10
+  have p9 : PairIn M 9 (d+2*n-14-1*h) :=
+    SplitWindow.relax (reuse M hs [a] 9 11 8 (by decide) (by omega)
+      (by decide) (by decide) (by decide) rank _ p10) (by rw [List.length_singleton];omega)
+  obtain ⟨u8,l8,r8⟩:=Prices56.advance M 9 _ p9 u9 r9
+  have p8 : PairIn M 8 (d+3*n-19-1*h) :=
+    SplitWindow.relax (reuse M hs [a] 8 11 6 (by decide) (by omega)
+      (by decide) (by decide) (by decide) rank _ p9) (by rw [List.length_singleton];omega)
+  obtain ⟨u7,l7,r7⟩:=Prices56.advance M 8 _ p8 u8 r8
+  have p7 : PairIn M 7 (d+4*n-22-1*h) :=
+    SplitWindow.relax (reuse M hs [a] 7 11 4 (by decide) (by omega)
+      (by decide) (by decide) (by decide) rank _ p8) (by rw [List.length_singleton];omega)
+  obtain ⟨u6,l6,r6⟩:=Prices56.advance M 7 _ p7 u7 r7
+  have p6 : PairIn M 6 (d+5*n-23-1*h) :=
+    SplitWindow.relax (reuse M hs [a] 6 11 2 (by decide) (by omega)
+      (by decide) (by decide) (by decide) rank _ p7) (by rw [List.length_singleton];omega)
+  obtain ⟨u5,l5,r5⟩:=Prices56.advance M 6 _ p6 u6 r6
+  have p5 : PairIn M 5 (2*d+6*n-22-1*h) :=
+    SplitWindow.relax (reuse M hs u10 5 10 1 (by decide) (by omega)
+      (by decide) (by decide) (by decide) r10 _ p6) (by omega)
+  obtain ⟨u4,l4,r4⟩:=Prices56.advance M 5 _ p5 u5 r5
+  have p4 : PairIn M 4 (4*d+9*n-28-2*h) :=
+    SplitWindow.relax (twoWords M hs 4 (by decide) (by omega) u9 [a] r9 rank _ p5)
+      (by rw [List.length_singleton];omega)
+  obtain ⟨u3,l3,r3⟩:=Prices56.advance M 4 _ p4 u4 r4
+  have p3 : PairIn M 3 (9*d+17*n-66-5*h) :=
+    SplitWindow.relax (threeExtra M hs 3 (by decide) (by omega) u7 u10 r7 r10 _ p4) (by omega)
+  have good (w : List α) (sz : w.length≤k) := earlier w (sz.trans_lt lo)
+  have head : u3.length+133+8*h≤12*d+30*n := by
+    clear * - size n d h le l10 l9 l8 l7 l6 l5 l4 l3 bot depth
+    omega
+  have joint : ∃ i j : ℕ,PairIn M 3 i ∧ PairIn M 2 j ∧ u3.length+i+j+265+18*h≤30*d+10*(k+1)+65*n := by
+    have viaTwo (nt : ¬Trans M e c k) (two : Two M e c k k) :
+        ∃ i j : ℕ,PairIn M 3 i ∧ PairIn M 2 j ∧ u3.length+i+j+265+18*h≤30*d+10*(k+1)+65*n := by
+      obtain ⟨i,j,pi,pj,bound⟩:=lastPrices M hs reach a e c ei onto entry k good nt two
+        u10 r10 (by omega) _ _ _ _ _ p3 p5 p4 p7 p9
+        (by clear * - size n d h le bot depth k kd vd;omega)
+        (by clear * - size n d h le bot depth k kd vd l10;omega)
+      refine ⟨_,_,pi,pj,?_⟩
+      clear * - head bound size n d h le bot depth k kd vd
+      omega
+    rcases route with ⟨nt,two⟩|⟨st,via⟩
+    · exact viaTwo nt two
+    by_cases cell : Cell M e c k ({x,y} : Finset (Fin 11))ᶜ
+    · rcases oneCell M e c k good x y ne st cell with two|fix
+      · have nt : ¬Trans M e c k := by
+          intro tr
+          obtain ⟨i,hi⟩:=cell.1
+          obtain ⟨w,hw⟩:=tr i x
+          exact mem_compl.mp (show x∈({x,y} : Finset (Fin 11))ᶜ from
+            hw ▸ cellWord cell i hi w) (by simp)
+        exact viaTwo nt two
+      have cheap : Cheap M (9*d+17*n-66-5*h) (e x) (e y) :=
+        pushReturn entry v (P:=0) (by omega) (by rw [hit];exact Cheap.refl _ _ _)
+      refine ⟨_,_,p3,starPair M hs reach a e c onto entry k x y ne fix cell _ p3 cheap,?_⟩
+      clear * - head size n d h le bot depth k kd vd
+      omega
+    obtain ⟨A,C,ca,cc,sum,_,union⟩:=via cell
+    have cover (i : Fin 11) : i∈A ∨ i∈C ∨ i∈({x,y} : Finset (Fin 11)) := by
+      by_cases ii : i∈({x,y} : Finset (Fin 11))
+      · exact .inr (.inr ii)
+      have h : i∈A∪C:=by rw [union];exact mem_compl.mpr ii
+      exact (mem_union.mp h).imp_right Or.inl
+    rcases twoOrbits M hs reach a e c onto entry k good v vd x y ne hit st
+      A C ca cc cover sum _ _ p3 p4 (by omega) with triple | pair
+    · have c3:=fourPaint M _ triple
+      have c5:=globalStep M 4 _ _ (by decide) c3 p5
+      have c7:=Palette55.step M hs [a] 7 11 (by decide) (by decide) rank
+        (Prices56.shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c5
+      have c9:=Palette55.step M hs [a] 9 11 (by decide) (by decide) rank
+        (Prices56.shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c7
+      have price:=AffinePrices.payRank M hs u10 10 _ (by omega) (by omega) c9
+      refine ⟨_,_,triple,price,?_⟩
+      clear * - head size n d h le bot depth k kd vd l10
+      simp only [List.length_singleton]
+      omega
+    refine ⟨_,_,p3,pair,?_⟩
+    clear * - head size n d h le bot depth k kd vd
+    omega
+  obtain ⟨i,j,pi,pj,bound⟩:=joint
+  obtain ⟨u2,l2,r2⟩:=Prices56.advance M 3 _ pi u3 r3
+  obtain ⟨w,wl,hw⟩:=Prices56.advance M 2 _ pj u2 r2
+  exact ⟨w,sync_of_one M hw,by omega⟩
+
+end LongReturns.Window57
+
+namespace LongReturns.Row56
+open Finset ChromaticFive OrbitWindow SaturatedRows SplitWindow
+variable {α Q I : Type} [Fintype Q] [DecidableEq Q] [Fintype I] [DecidableEq I]
+
+omit [Fintype Q] [DecidableEq Q] in
+private theorem trackFirst (M : DFA α Q) (e : I→Q) (c : Q→I) (v : List α)
+    (x y : I) (xy : x≠y) (hit : ret M e c v x=ret M e c v y)
+    (z : I) (u : List α) (ui : Function.Injective (ret M e c u))
+    (ok : Set.InjOn (ret M e c v) (((univ.erase z).image (ret M e c u)) : Set I)) :
+    ret M e c u z∈({x,y} : Finset I) := by
+  rw [image_erase ui,image_univ_of_surjective (Finite.surjective_of_injective ui)] at ok
+  by_contra no
+  have ax : x≠ret M e c u z := fun h => no (h ▸ mem_insert_self _ _)
+  have ay : y≠ret M e c u z := fun h => no (h ▸ (by simp))
+  exact xy (ok (mem_erase.mpr ⟨ax,mem_univ _⟩) (mem_erase.mpr ⟨ay,mem_univ _⟩) hit)
+
+private theorem firstMove (M : DFA α Q)
+    (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
+    (a : α) (e : I→Q) (c : Q→I) (onto : Function.Surjective c)
+    (entry : ∀ q,M.step q a=e (c q)) (lo : 3≤Fintype.card I)
+    (v : List α) (x y : I) (xy : x≠y) (hit : ret M e c v x=ret M e c v y)
+    (k L : ℕ) (hl : 2*k+1≤L)
+    (money : Fintype.card Q+2<L+k+Fintype.card I)
+    (perm : ∀ w : List α,w.length≤k → Function.Injective (ret M e c w))
+    (fy : ∀ w : List α,w.length≤0 → ret M e c w y=y)
+    (X : Finset I) (xc : X.card+1=Fintype.card I) (hole : X=univ.erase x)
+    (avoid : ∀ w : List α,w.length≤L →
+        Set.InjOn (ret M e c w) (X : Set I) ∧
+        Set.InjOn (ret M e c v) ((X.image (ret M e c w)) : Set I)) :
+    Invar M e c k {x,y} := by
+  let B : Finset I:={x,y}
+  have first (u : List α) (ul : u.length≤k) : ret M e c u x∈B := by
+    exact trackFirst M e c v x y xy hit x u (perm u ul) (by
+      rw [←hole];exact (avoid u (by omega)).2)
+  have after (w : List α) (wy : X.image (ret M e c w)=univ.erase y)
+      (u : List α) (ul : u.length≤k) (cost : w.length+1+u.length≤L) : ret M e c u y∈B := by
+    apply trackFirst M e c v x y xy hit y u (perm u ul)
+    have fn : ret M e c ((w++[a])++u)=(ret M e c u) ∘ (ret M e c w) := by
+      funext i
+      have step : M.evalFrom (e i) (w++[a])=e (ret M e c w i) := by
+        rw [DFA.evalFrom_of_append]
+        exact entry _
+      change c (M.evalFrom (e i) ((w++[a])++u))=c (M.evalFrom (e (ret M e c w i)) u)
+      rw [DFA.evalFrom_of_append,step]
+    rw [←wy,image_image,←fn]
+    exact (avoid _ (by simp;omega)).2
+  have second (u : List α) (ul : u.length≤k) : ret M e c u y∈B := by
+    classical
+    by_contra outside
+    have stable (s : List α) (sl : s.length≤k) : ret M e c s x=x := by
+      rcases mem_insert.mp (first s sl) with eq|eq
+      · exact eq
+      have hy : X.image (ret M e c s)=univ.erase y := by
+        rw [hole,image_erase (perm s sl),
+          image_univ_of_surjective (Finite.surjective_of_injective (perm s sl)),mem_singleton.mp eq]
+      exact (outside (after s hy u ul (by omega))).elim
+    have moves : ∃ j : ℕ,∃ s : List α,s.length=j ∧ ret M e c s y≠y :=
+      ⟨_,u,rfl,fun eq => outside (by rw [eq];simp [B])⟩
+    let j:=Nat.find moves
+    have jk : j≤k := le_trans (Nat.find_min' moves (m:=u.length)
+      ⟨u,rfl,fun eq => outside (by rw [eq];simp [B])⟩) ul
+    obtain ⟨s,sj,move⟩:=Nat.find_spec moves
+    change s.length=j at sj
+    have pos : 0<j:=by
+      by_contra! zero
+      exact move (fy s (by omega))
+    have fixed (t : List α) (tl : t.length≤j-1) : ret M e c t y=y := by
+      by_contra ne
+      have low : j≤t.length:=Nat.find_min' moves ⟨t,rfl,ne⟩
+      omega
+    obtain ⟨w,wl,wy⟩:=exposeFast M reach e c onto v x y xy hit k (j-1) (L-j-1)
+      (by omega) (by omega) (by omega) lo fixed perm X xc hole (fun t tl => avoid t (by omega))
+    rcases mem_insert.mp (after w wy s (by omega) (by omega)) with eq|eq
+    · exact xy (perm s (by omega) ((stable s (by omega)).trans eq.symm))
+    exact move (mem_singleton.mp eq)
+  apply OrbitWindow.reflect M e c k k le_rfl perm B
+  intro i hi u hu
+  rcases mem_insert.mp hi with rfl|j
+  · exact first u.val hu
+  rw [mem_singleton.mp j]
+  exact second u.val u.property
+
+theorem dynamicPair (M : DFA α Q)
+    (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
+    (a : α) (e : I→Q) (c : Q→I) (onto : Function.Surjective c)
+    (entry : ∀ q,M.step q a=e (c q)) (lo : 3≤Fintype.card I)
+    (v : List α) (x y : I) (xy : x≠y) (hit : ret M e c v x=ret M e c v y)
+    (k L : ℕ) (hl : 2*k+1≤L)
+    (money : Fintype.card Q+2<L+k+Fintype.card I)
+    (perm : ∀ w : List α,w.length≤k → Function.Injective (ret M e c w))
+    (fixed : ∀ w : List α,w.length≤0 → ret M e c w x=x ∧ ret M e c w y=y)
+    (fail : ¬PairIn M (Fintype.card I-1) (L+v.length+3)) :
+    ∀ w : List α,w.length≤k → ∀ i,ret M e c w i∈({x,y} : Finset I) ↔ i∈({x,y} : Finset I) := by
+  obtain ⟨X,xc,inj,avoid⟩:=fullExcept M a e c entry v L lo fail
+  rcases omits xy _ hit X xc inj with hole|hole
+  · exact firstMove M reach a e c onto entry lo v x y xy hit k L hl money perm
+      (fun w wl => (fixed w wl).2) X xc hole avoid
+  rw [show ({x,y} : Finset I)={y,x} from pair_comm _ _]
+  exact firstMove M reach a e c onto entry lo v y x xy.symm hit.symm k L hl money perm
+    (fun w wl => (fixed w wl).1) X xc hole avoid
+
+end LongReturns.Row56
+
+namespace LongReturns.Prices56
+open Finset ChromaticFive LowWord.Reuse OddCycle
+open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+
+set_option maxHeartbeats 3600000 in
+set_option maxRecDepth 8192 in
+theorem nineCosts (M : DFA α Q) (hs : M.IsSynchronizing) (ge : 11≤Fintype.card Q)
+    (b u10 u9 : List α) (rank : (univ.image (fun q => M.evalFrom q b)).card≤11)
+    (r10 : (univ.image (fun q => M.evalFrom q u10)).card≤10)
+    (r9 : (univ.image (fun q => M.evalFrom q u9)).card≤9)
+    (q : ℕ) (p9 : PairIn M 9 q) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧
+      w.length+130≤28*b.length+8*u10.length+6*u9.length+41*Fintype.card Q+13*q := by
+  obtain ⟨u8,l8,r8⟩:=advance M 9 _ p9 u9 r9
+  have p8:=reuse M hs b 8 11 6 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p9
+  obtain ⟨u7,l7,r7⟩:=advance M 8 _ p8 u8 r8
+  have p7:=reuse M hs b 7 11 4 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p8
+  obtain ⟨u6,l6,r6⟩:=advance M 7 _ p7 u7 r7
+  have p6:=reuse M hs b 6 11 2 (by decide) (by omega)
+    (by decide) (by decide) (by decide) rank _ p7
+  obtain ⟨u5,l5,r5⟩:=advance M 6 _ p6 u6 r6
+  have p5:=reuse M hs u10 5 10 1 (by decide) (by omega)
+    (by decide) (by decide) (by decide) r10 _ p6
+  obtain ⟨u4,l4,r4⟩:=advance M 5 _ p5 u5 r5
+  have p4:=Seven56.twoWords M hs 4 (by decide) (by omega) u9 b
+    (by omega) (by omega) _ p5
+  obtain ⟨u3,l3,r3⟩:=advance M 4 _ p4 u4 r4
+  have p3:=Seven56.threeExtra M hs 3 (by decide) (by omega) u7 u10
+    (by omega) (by omega) _ p4
+  obtain ⟨u2,l2,r2⟩:=advance M 3 _ p3 u3 r3
+  have c3:=fourPaint M _ p3
+  have c5:=globalStep M 4 _ _ (by decide) c3 p5
+  have c7:=Palette55.step M hs b 7 11 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c5
+  have c9:=Palette55.step M hs b 9 11 (by decide) (by decide) rank
+    (shortOdd56 _ _ (by decide) (by decide) (by decide)) _ c7
+  have p2:=AffinePrices.payRank M hs u10 10 _ (by omega) (by omega) c9
+  obtain ⟨w,wl,hw⟩:=advance M 2 _ p2 u2 r2
+  exact ⟨w,sync_of_one M hw,by omega⟩
+
+end LongReturns.Prices56
+
+namespace LongReturns.Window55
+open Finset OrbitWindow SplitWindow SaturatedRows
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+
+set_option maxHeartbeats 1600000 in
+theorem pairCellsOfPrice (M : DFA α Q) (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
+    (e : Fin 11 → Q) (c : Q → Fin 11) (ei : Function.Injective e) (onto : Function.Surjective c)
+    (k : ℕ)
+    (perm : ∀ u : List α,u.length≤k → Function.Injective (ret M e c u))
+    (x y : Fin 11) (ne : x≠y)
+    (st : Invar M e c k {x,y})
+    (no : ¬Cell M e c k ({x,y} : Finset (Fin 11))ᶜ)
+    (price : Fintype.card Q+2<11+3*k+(pool c {x,y}).card) :
+    ∃ A C : Finset (Fin 11), Cell M e c k A ∧ Cell M e c k C ∧
+      A.card+C.card=9 ∧ Disjoint A C ∧ A ∪ C=({x,y} : Finset (Fin 11))ᶜ := by
+  classical
+  let B : Finset (Fin 11):={x,y}
+  let S:=Bᶜ
+  have bc : B.card=2:=card_pair ne
+  have sc : S.card=9:=by rw [show S=Bᶜ from rfl,card_compl,Fintype.card_fin,bc]
+  change Fintype.card Q+2<11+3*k+(pool c B).card at price
+  have cap : (pool c S).card < S.card+3*k := by
+    have eq : pool c S=(pool c B)ᶜ := by ext q;simp [pool,S]
+    rw [eq,card_compl]
+    omega
+  have sn : S.Nonempty:=card_pos.mp (by omega)
+  have sp : S≠univ:=by intro eq;rw [eq,card_univ,Fintype.card_fin] at sc;omega
+  have si : Invar M e c k S := by
+    intro w wl t
+    simp only [S,mem_compl,B,st w wl t]
+  have miss : ¬∀ i∈S,∀ j∈S,∃ w : List (Letter α k),(action M e c k).evalFrom i w=j :=
+    fun all => no ⟨sn,sp,si,all⟩
+  push Not at miss
+  obtain ⟨i,hi,j,hj,miss⟩:=miss
+  let D:=action M e c k
+  let A:=univ.filter (fun t => ∃ w : List (Letter α k), D.evalFrom i w=t)
+  have ai : i∈A:=mem_filter.mpr ⟨mem_univ _,[],rfl⟩
+  have aj : j∉A:=by
+    intro h
+    obtain ⟨w,eq⟩:=(mem_filter.mp h).2
+    exact miss w eq
+  have asub : A⊆S := by
+    intro t ht
+    obtain ⟨w,rfl⟩:=(mem_filter.mp ht).2
+    clear ht
+    induction w using List.reverseRecOn with
+    | nil => exact hi
+    | append_singleton w g ih =>
+      rw [DFA.evalFrom_of_append]
+      exact (si g.val g.property _).mpr ih
+  have ast : Invar M e c k A := by
+    apply OrbitWindow.reflect M e c k k le_rfl perm
+    intro t ht g _
+    obtain ⟨w,rfl⟩:=(mem_filter.mp ht).2
+    exact mem_filter.mpr ⟨mem_univ _,w++[g],by rw [DFA.evalFrom_of_append];rfl⟩
+  let C:=S\A
+  have cst : Invar M e c k C:=by
+    intro u ul t
+    simp only [C,mem_sdiff,si u ul t,ast u ul t]
+  have an : A.Nonempty:=⟨i,ai⟩
+  have cn : C.Nonempty:=⟨j,mem_sdiff.mpr ⟨hj,aj⟩⟩
+  have ap : A≠univ:=fun eq => aj (eq ▸ mem_univ _)
+  have cp : C≠univ:=fun eq => (mem_sdiff.mp (show i∈C from eq ▸ mem_univ _)).2 ai
+  have lab : A.card+C.card=S.card :=
+    (Nat.add_comm _ _).trans (by rw [show C=S\A from rfl,card_sdiff_of_subset asub,Nat.sub_add_cancel (card_le_card asub)])
+  have pools : (pool c A).card+(pool c C).card=(pool c S).card := by
+    have pc : pool c C=pool c S\pool c A:=by ext q;simp [pool,C]
+    have ps : pool c A⊆pool c S := fun q h =>
+      mem_filter.mpr ⟨mem_univ _,asub (mem_filter.mp h).2⟩
+    rw [Nat.add_comm,pc,card_sdiff_of_subset ps,Nat.sub_add_cancel (card_le_card ps)]
+  have pa:=grow M reach e c ei onto A an ap k ast
+  have pc:=grow M reach e c ei onto C cn cp k cst
+  refine ⟨A,C,⟨an,ap,ast,tightOrbit M reach e c ei onto k k le_rfl perm A ap ast (by omega)⟩,
+    ⟨cn,cp,cst,tightOrbit M reach e c ei onto k k le_rfl perm C cp cst (by omega)⟩,
+    lab.trans sc,disjoint_left.mpr (fun _ h z => (mem_sdiff.mp z).2 h),?_⟩
+  exact union_sdiff_of_subset asub
+end LongReturns.Window55
+
+namespace LongReturns.Window55
+open Finset OrbitWindow SplitWindow SaturatedRows
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+
+set_option maxHeartbeats 1600000 in
+theorem wideCells (M : DFA α Q) (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
+    (e : Fin 11 → Q) (c : Q → Fin 11) (ei : Function.Injective e) (onto : Function.Surjective c)
+    (l k m : ℕ) (lk : l≤k) (mk : m≤k) (size : Fintype.card Q<11+3*m+k+l)
+    (perm : ∀ u : List α,u.length≤k → Function.Injective (ret M e c u))
+    (x y : Fin 11) (ne : x≠y) (fx : ∀ u : List α,u.length≤l → ret M e c u x=x)
+    (st : Invar M e c k {x,y})
+    (no : ¬Cell M e c m ({x,y} : Finset (Fin 11))ᶜ) :
+    ∃ A C : Finset (Fin 11), Cell M e c m A ∧ Cell M e c m C ∧
+      A.card+C.card=9 ∧ Disjoint A C ∧ A ∪ C=({x,y} : Finset (Fin 11))ᶜ := by
+  classical
+  let B : Finset (Fin 11):={x,y}
+  have bc : B.card=2:=card_pair ne
+  have bp : B≠univ := by intro eq;rw [eq,card_univ,Fintype.card_fin] at bc;omega
+  have ss : Invar M e c l {x} := by
+    intro u ul i
+    simp only [mem_singleton]
+    exact ⟨fun h => perm _ (ul.trans lk) (h.trans (fx u ul).symm),fun h => h ▸ fx u ul⟩
+  have sub : ({x} : Finset (Fin 11))⊂B := by
+    refine ⟨singleton_subset_iff.mpr (mem_insert_self _ _),?_⟩
+    intro h
+    have b:=card_le_card h
+    rw [bc,card_singleton] at b
+    omega
+  have price : B.card+k+l≤(pool c B).card := by
+    by_contra! t
+    exact no_split M reach e c ei onto l k lk B {x} (singleton_nonempty _) sub bp st ss t
+  apply pairCellsOfPrice M reach e c ei onto m (fun u ul => perm u (ul.trans mk)) x y ne
+    (fun u ul => st u (ul.trans mk)) no
+  change Fintype.card Q+2<11+3*m+(pool c B).card
+  omega
+
+end LongReturns.Window55
+
+namespace LongReturns.Window57
+open Finset OrbitWindow SaturatedRows ChromaticFive SplitEleven LowWord.Reuse Window55 Seven56 OddCycle
+open SplitWindow (inc Invar)
+open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+
+def Fits (n d B t h m l H : ℕ) : Prop :=
+  t≤6 ∧ h+3≤d ∧ l+h+2≤d ∧ l≤ m ∧ m+1≤d ∧ d+1≤2*(m+1) ∧
+  30*d+10*(m+1)+65*n≤B+265+18*t ∧
+  (n<11+3*m+(d-1)+l ∨
+    (m≤H ∧ 2*H+1≤n-10-h ∧ n<11+3*m+l+(n-10-h-H-1) ∧
+      n<11+2*m+l+2*H ∧
+      46*d+60*n+26*H≤B+155+19*t))
+
+set_option maxRecDepth 4096 in
+set_option maxHeartbeats 2500000 in
+theorem pay (M : DFA α Q) (hs : M.IsSynchronizing) (a : α)
+    (size : 64≤Fintype.card Q)
+    (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
+    (e : Fin 11→Q) (c : Q→Fin 11) (ei : Function.Injective e)
+    (onto : Function.Surjective c) (entry : ∀ q,M.step q a=e (c q))
+    (v : List α) (depth : v.length≤(Fintype.card Q-11)/3+1)
+    (bad : ¬Function.Injective (ret M e c v))
+    (earlier : ∀ u : List α,u.length<v.length → Function.Injective (ret M e c u))
+    (r10 : (univ.image (fun q => M.evalFrom q (a::(v++[a])))).card≤10)
+    (B t h m l H : ℕ) (fit : Fits (Fintype.card Q) v.length B t h m l H)
+    (ten : PairIn M 10 (v.length+Fintype.card Q-7-t))
+    (miss : ¬PairIn M 10 (v.length+Fintype.card Q-7-h)) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧ w.length≤B := by
+  obtain ⟨t4,h3,lh,lm,md,dm,close,room⟩:=fit
+  let n:=Fintype.card Q
   let d:=v.length
   let k:=d-1
-  let l:=72-3*d
-  have perm (u : List α) (h : u.length≤k) := earlier u (by omega)
-  by_cases good : PairIn M 10 (d+70)
-  · have price:=rebate M hs a (by omega) reach e c ei onto entry v (by omega) bad earlier
-      2 (by decide) (SplitWindow.relax good (by omega)) (12*(l+1)) (by
-        intro _ multi P R _ _ p3 p5
-        exact thirdPrice M hs a reach e c ei onto entry v earlier l (by omega)
-          (by omega) multi P R p3 p5) (by omega)
-    obtain ⟨w,hw,wl⟩:=price
+  let L:=n-10-h
+  have perm (u : List α) (ul : u.length≤k) := earlier u (by omega)
+  have good (u : List α) (ul : u.length≤ m) := earlier u (by omega)
+  have fail : ¬PairIn M 10 (L+v.length+3) := by
+    rw [show L+v.length+3=v.length+Fintype.card Q-7-h by omega]
+    exact miss
+  unfold Function.Injective at bad
+  push Not at bad
+  obtain ⟨x,y,hit,ne⟩:=bad
+  have fixed:=Row56.oneHole M hs reach a e c onto entry (by decide) v x y ne hit k l L
+    (by omega) (by omega) (by rw [Fintype.card_fin];omega) perm fail
+  have fx (u : List α) (ul : u.length≤l) := (fixed u ul).1
+  have wide:=Row56.dynamicPair M reach a e c onto entry (by decide) v x y ne hit k L
+    (by omega) (by rw [Fintype.card_fin];omega) perm
+    (fun u ul => fixed u (by omega)) fail
+  have st : Invar M e c m ({x,y} : Finset (Fin 11)) :=
+    fun u ul => wide u (by omega)
+  by_cases via : ¬Cell M e c m ({x,y} : Finset (Fin 11))ᶜ →
+      ∃ A C : Finset (Fin 11), Cell M e c m A ∧ Cell M e c m C ∧
+      A.card+C.card=9 ∧ Disjoint A C ∧ A ∪ C=({x,y} : Finset (Fin 11))ᶜ
+  · obtain ⟨w,hw,wl⟩:=closedPrice M hs a size reach e c ei onto entry v (by omega) depth
+      (fun inj => ne (inj hit)) earlier x y ne hit t t4 (.inr ten) m md dm (.inr ⟨st,via⟩)
     exact ⟨w,hw,by omega⟩
-  have hit : ∃ x y,x≠y ∧ ret M e c v x=ret M e c v y := by
+  rcases room with small|⟨mh,hl,cap,smaller,payable⟩
+  · exact (via (wideCells M reach e c ei onto l k m (by omega) (by omega) small perm x y ne fx wide)).elim
+  have no : ¬Cell M e c m ({x,y} : Finset (Fin 11))ᶜ :=
+    fun yes => via (fun neg => (neg yes).elim)
+  rcases pairOrAll M reach e c ei onto l m (L-H-1) lm (by omega) cap good x y ne fx st no
+      with parts|all
+  · exact (via (fun _ => parts)).elim
+  obtain ⟨vr,pres⟩:=allPres M a e c entry v x y ne hit (L-H-1) H L (by omega) all fail
+  rcases pairOrDoubleExit M reach e c ei onto l m H lm mh smaller good x y ne fx st no pres
+      with parts|exit
+  · exact (via (fun _ => parts)).elim
+  have price:=quotient9 M a e c ei entry v x y ne hit vr H pres exit _ ten
+  have rank : (univ.image (fun q => M.evalFrom q [a])).card≤11 := by
+    have sub : univ.image (fun q => M.evalFrom q [a]) ⊆ univ.image e := by
+      intro t ht
+      obtain ⟨q,_,rfl⟩ := mem_image.mp ht
+      exact mem_image.mpr ⟨c q,mem_univ _,(entry q).symm⟩
+    exact (card_le_card sub).trans (card_image_le.trans (by simp))
+  obtain ⟨z,zl,rz⟩:=Prices56.advance M 10 _ ten _ r10
+  obtain ⟨w,hw,wl⟩:=Prices56.nineCosts M hs (by omega) [a] _ z rank r10 rz _ price
+  simp only [List.length_cons,List.length_append,List.length_nil] at wl zl
+  exact ⟨w,hw,by omega⟩
+
+end LongReturns.Window57
+
+namespace LongReturns.Window57
+open Finset OrbitWindow SaturatedRows ChromaticFive SplitEleven LowWord.Reuse Window55 Seven56 OddCycle
+open SplitWindow (inc Invar)
+open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+
+set_option maxHeartbeats 2200000 in
+theorem bottom74 (M : DFA α Q) (hs : M.IsSynchronizing) (a : α)
+    (size : 64≤Fintype.card Q)
+    (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
+    (e : Fin 11→Q) (c : Q→Fin 11) (ei : Function.Injective e)
+    (onto : Function.Surjective c) (entry : ∀ q,M.step q a=e (c q))
+    (v : List α) (depth : v.length≤(Fintype.card Q-11)/3+1)
+    (bad : ¬Function.Injective (ret M e c v))
+    (earlier : ∀ u : List α,u.length<v.length → Function.Injective (ret M e c u))
+    (r10 : (univ.image (fun q => M.evalFrom q (a::(v++[a])))).card≤10)
+    (eq : Fintype.card Q=74) (hi : v.length≤9) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧ w.length≤5329 := by
+  let d:=v.length
+  let k:=d-1
+  let L:=if d=7 then 63 else if d=8 then 61 else 60
+  have rank : (univ.image (fun q => M.evalFrom q [a])).card≤11 := by
+    have sub : univ.image (fun q => M.evalFrom q [a]) ⊆ univ.image e := by
+      intro t ht
+      obtain ⟨q,_,rfl⟩ := mem_image.mp ht
+      exact mem_image.mpr ⟨c q,mem_univ _,(entry q).symm⟩
+    exact (card_le_card sub).trans (card_image_le.trans (by simp))
+  have ten : PairIn M 10 (d+67) := by
+    apply SplitWindow.relax (start M hs _ 10 (by decide) (by omega) r10)
+    simp only [List.length_cons,List.length_append,List.length_nil]
+    omega
+  have easy (C : ℕ) (cost : 14*d+19*C≤1498) (p : PairIn M 10 C) :
+      ∃ w : List α,M.IsSynchronizingWord w ∧ w.length≤5329 := by
+    obtain ⟨w,hw,wl⟩:=Prices56.withTen56 M hs (by omega) [a] _ rank r10 _ p
+    simp only [List.length_cons,List.length_append,List.length_nil] at wl
+    exact ⟨w,hw,by omega⟩
+  by_cases first : d≤6
+  · exact easy _ (by omega) ten
+  have rows : (k=6 ∧ L=63) ∨ (k=7 ∧ L=61) ∨ (k=8 ∧ L=60) := by
+    unfold L
+    split
+    · omega
+    split <;> omega
+  by_cases fail : PairIn M 10 (L+v.length+3)
+  · exact easy _ (by omega) fail
+  have collide : ∃ x y,x≠y ∧ ret M e c v x=ret M e c v y := by
     unfold Function.Injective at bad
     push Not at bad
-    obtain ⟨x,y,eq,ne⟩:=bad
-    exact ⟨x,y,ne,eq⟩
-  obtain ⟨x,y,ne,eq⟩:=hit
-  have no : ¬PairIn M (Fintype.card (Fin 11)-1) (67+v.length+3) := by
-    rw [Fintype.card_fin,show 67+v.length+3=d+70 by omega]
-    exact good
-  have fixed:=Row56.oneHole M hs reach a e c onto entry (by decide) v x y ne eq k l 67
-    (by omega) (by omega) (by rw [Fintype.card_fin];omega) perm no
-  have fx (u : List α) (h : u.length≤l) := (fixed u h).1
-  have fy (u : List α) (h : u.length≤l) := (fixed u h).2
-  have p10:=start M hs _ 10 (by decide) (by omega) small
-  have price:=rebate M hs a (by omega) reach e c ei onto entry v (by omega) bad earlier
-    0 (by decide) (SplitWindow.relax p10 (by simp only [List.length_cons,List.length_append,List.length_nil];omega)) 0
-    (by
-      intro _ multi B C bl cl p3 _
-      have cell:=nineCell M reach e c ei onto l k (by omega) (by omega) perm multi x y ne fx fy
-      have cheap : Cheap M B (e x) (e y) := by
-        refine ⟨v++[a],by simp;omega,?_⟩
-        rw [DFA.evalFrom_of_append,DFA.evalFrom_of_append]
-        change M.step _ a=M.step _ a
-        rw [entry,entry]
-        exact congrArg e eq
-      exact SplitWindow.relax (starPair M hs reach a e c onto entry l x y ne fx cell B p3 cheap) (by omega))
-    (by omega)
-  obtain ⟨w,hw,wl⟩:=price
-  exact ⟨w,hw,by omega⟩
-
-set_option maxHeartbeats 1500000 in
-theorem strong79 (M : DFA α Q) (hs : M.IsSynchronizing) (a : α)
-    (rank : (univ.image (fun q => M.step q a)).card=11)
-    (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y) (ge : 11≤Fintype.card Q) :
-    ∃ w : List α,M.IsSynchronizingWord w ∧ w.length≤Window54.cap 79 (Fintype.card Q) := by
-  have floor : (if Fintype.card Q<79 then 6083 else 6084+156*(Fintype.card Q-79))≤Window54.cap 79 (Fintype.card Q) := by
-    split
-    · rename_i h
-      rw [Window54.cap,if_pos h];decide
-    · exact line 79 _ (by decide) (by omega)
-  obtain ⟨e,c,ei,onto,entry,v,vd,bad,earlier,small⟩:=OrbitWindow.first M hs a 11 (by decide) rank
-  by_cases late : (Fintype.card Q-11)/2+1<v.length
-  · obtain ⟨w,hw,wl⟩:=late56Final M hs reach a e c entry v bad earlier (by omega) late ge
-    exact ⟨w,hw,by split at floor <;> omega⟩
-  obtain ⟨w,hw,wl⟩:=Prices56.elevenExtraTwo M hs ge [a] _ rank.le small
-  simp only [List.length_append,List.length_cons,List.length_nil] at wl
-  by_cases cheap : w.length≤Window54.cap 79 (Fintype.card Q)
-  · exact ⟨w,hw,cheap⟩
-  have bot : 64≤Fintype.card Q := by split at floor <;> omega
-  by_cases mid : (Fintype.card Q-11)/3+1<v.length
-  · obtain ⟨z,hz,zl⟩:=middleDouble M hs a bot reach e c ei onto entry v bad earlier mid (by omega)
-    exact ⟨z,hz,by split at floor <;> omega⟩
-  by_cases exact79 : Fintype.card Q=79
-  · obtain ⟨z,hz,zl⟩:=depths79 M hs a exact79 reach e c ei onto entry v
-      (by split at floor <;> omega) (by omega) bad earlier small
-    exact ⟨z,hz,by split at floor <;> omega⟩
-  let l:=Fintype.card Q-11-3*(v.length-1)+1
-  obtain ⟨z,hz,zl⟩:=Seven56.withThreePlus M hs a bot reach e c ei onto entry v (by omega) bad earlier
-    l (by split at floor <;> omega) (by omega)
-  exact ⟨z,hz,by split at floor <;> omega⟩
-
-theorem elevenFrom79 (M : DFA α Q) (hs : M.IsSynchronizing) (a : α)
-    (rank : (univ.image (fun q => M.step q a)).card≤11) (ge : 79≤Fintype.card Q) :
-    ∃ w : List α,M.IsSynchronizingWord w ∧ w.length≤(Fintype.card Q-1)^2 := by
-  refine liftRank M hs a 11 79 77 rank ge (by decide) (by decide) (by decide) (by decide)
-    (fun D h => strong79 D h a) ?_
-  intro I _ _ D h k m
-  by_cases big : 11≤Fintype.card I
-  · obtain ⟨w,hw,wl⟩:=Prices56.tenWide D h big [a] k
-    simp only [List.length_singleton] at wl
+    obtain ⟨x,y,hit,ne⟩:=bad
+    exact ⟨x,y,ne,hit⟩
+  obtain ⟨x,y,ne,hit⟩:=collide
+  have perm (u : List α) (ul : u.length≤k) := earlier u (by omega)
+  have fixed:=Row56.oneHole M hs reach a e c onto entry (by decide) v x y ne hit k 3 L
+    (by omega) (by omega) (by rw [Fintype.card_fin];omega) perm fail
+  have fx (u : List α) (ul : u.length≤3) := (fixed u ul).1
+  have st : Invar M e c k {x,y}:=Row56.dynamicPair M reach a e c onto entry (by decide)
+    v x y ne hit k L (by omega) (by rw [Fintype.card_fin];omega) perm
+    (fun u ul => fixed u (by omega)) fail
+  by_cases via : ¬Cell M e c k ({x,y} : Finset (Fin 11))ᶜ →
+      ∃ A C : Finset (Fin 11), Cell M e c k A ∧ Cell M e c k C ∧
+      A.card+C.card=9 ∧ Disjoint A C ∧ A ∪ C=({x,y} : Finset (Fin 11))ᶜ
+  · obtain ⟨w,hw,wl⟩:=closedPrice M hs a size reach e c ei onto entry v (by omega) depth
+      bad earlier x y ne hit 0 (by decide) (.inl rfl) k (by omega) (by omega) (.inr ⟨st,via⟩)
     exact ⟨w,hw,by omega⟩
-  obtain ⟨w,hw,wl⟩:=Prices56.ten D h m [a] k
-  simp only [List.length_singleton] at wl
+  have no : ¬Cell M e c k ({x,y} : Finset (Fin 11))ᶜ :=
+    fun yes => via (fun neg => (neg yes).elim)
+  rcases smallNine M reach a e c ei onto entry v x y ne hit k L eq rows perm st no fx fail _ ten
+    with parts|price
+  · exact (via (fun _ => parts)).elim
+  obtain ⟨z,zl,rz⟩:=Prices56.advance M 10 _ ten _ r10
+  obtain ⟨w,hw,wl⟩:=Prices56.nineCosts M hs (by omega) [a] _ z rank r10 rz _ price
+  simp only [List.length_cons,List.length_append,List.length_nil] at wl zl
   exact ⟨w,hw,by omega⟩
+
+end LongReturns.Window57
+
+namespace LongReturns.Row56
+open Finset ChromaticFive OrbitWindow SaturatedRows SplitWindow Window55
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+
+private abbrev J := Fin 11
+
+omit [Fintype Q] [DecidableEq Q] in
+private theorem trackCell (M : DFA α Q) (e : J→Q) (c : Q→J) (v : List α)
+    (x y : J) (xy : x≠y) (hit : ret M e c v x=ret M e c v y)
+    (z : J) (u : List α) (ui : Function.Injective (ret M e c u))
+    (ok : Set.InjOn (ret M e c v) (((univ.erase z).image (ret M e c u)) : Set J)) :
+    ret M e c u z∈({x,y} : Finset J) := by
+  rw [image_erase ui,image_univ_of_surjective (Finite.surjective_of_injective ui)] at ok
+  by_contra no
+  have ax : x≠ret M e c u z := fun h => no (h ▸ mem_insert_self _ _)
+  have ay : y≠ret M e c u z := fun h => no (h ▸ (by simp))
+  exact xy (ok (mem_erase.mpr ⟨ax,mem_univ _⟩) (mem_erase.mpr ⟨ay,mem_univ _⟩) hit)
+
+private theorem fixedOrbit (M : DFA α Q)
+    (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
+    (e : J→Q) (c : Q→J) (onto : Function.Surjective c)
+    (x : J) (k h : ℕ) (kh : k≤h) (money : Fintype.card Q<11+2*k+h)
+    (perm : ∀ w : List α,w.length≤k → Function.Injective (ret M e c w))
+    (X : Finset J) (xc : X.card+1=Fintype.card J) (hole : X=univ.erase x)
+    (forward : ∀ w : List α,w.length≤h → ∀ i∈X,ret M e c w i∈X) :
+    (∀ u : List α,u.length≤k → ret M e c u x=x) ∧ Cell M e c k X := by
+  classical
+  have ei : Function.Injective e := fun _ _ eq => perm [] (by simp) (congrArg c eq)
+  have xi : Invar M e c k X := by
+    apply OrbitWindow.reflect M e c k k le_rfl perm
+    exact fun i hi u ul => forward u.val (ul.trans kh) i hi
+  have single : Invar M e c k {x} := by
+    have eq : ({x}:Finset J)=Xᶜ:=by ext i;simp [hole]
+    rw [eq]
+    intro u ul i
+    simp only [mem_compl,xi u ul i]
+  have fixed (w : List α) (wl : w.length≤k) : ret M e c w x=x :=
+    mem_singleton.mp ((single w wl x).mpr (mem_singleton_self _))
+  have qi : Fintype.card J=11:=Fintype.card_fin _
+  have xn : X.Nonempty:=card_pos.mp (by omega)
+  have xp : X≠univ:=by intro eq;rw [eq,card_univ] at xc;omega
+  have sp : ({x}:Finset J)≠univ := by
+    intro eq
+    have ecard:=congrArg Finset.card eq
+    rw [card_singleton,card_univ] at ecard
+    omega
+  have sg:=grow M reach e c ei onto {x} (singleton_nonempty _) sp k single
+  have pc : pool c X=(pool c {x})ᶜ:=by ext q;simp [pool,hole]
+  rw [card_singleton] at sg
+  have cap : (pool c X).card<X.card+h+k:=by rw [pc,card_compl];omega
+  refine ⟨fixed,xn,xp,xi,?_⟩
+  intro i hi j hj
+  let D:=action M e c k
+  let Z:=univ.filter (fun t => ∃ w : List (Letter α k),D.evalFrom i w=t)
+  have zi : i∈Z:=mem_filter.mpr ⟨mem_univ _,[],rfl⟩
+  have sub : Z⊆X := by
+    intro z hz
+    obtain ⟨w,rfl⟩:=(mem_filter.mp hz).2
+    clear hz
+    induction w using List.reverseRecOn with
+    | nil => exact hi
+    | append_singleton w g ih =>
+      rw [DFA.evalFrom_of_append]
+      exact (xi g.val g.property _).mpr ih
+  have small : Invar M e c k Z := by
+    apply OrbitWindow.reflect M e c k k le_rfl perm
+    intro z hz g _
+    obtain ⟨w,rfl⟩:=(mem_filter.mp hz).2
+    exact mem_filter.mpr ⟨mem_univ _,w++[g],by rw [DFA.evalFrom_of_append];rfl⟩
+  have eq : Z=X := by
+    by_contra ne
+    exact forwardSplit M reach e c ei onto k h kh X Z ⟨i,zi⟩
+      (ssubset_of_subset_of_ne sub ne) xp xi forward small cap
+  exact (mem_filter.mp (show j∈Z by rw [eq];exact hj)).2
+
+theorem orientedCell (M : DFA α Q)
+    (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
+    (a : α) (e : J→Q) (c : Q→J) (onto : Function.Surjective c)
+    (entry : ∀ q,M.step q a=e (c q))
+    (v : List α) (x y : J) (xy : x≠y) (hit : ret M e c v x=ret M e c v y)
+    (m k h L : ℕ) (mk : m≤k) (kh : k≤h) (hl : h+m+1≤L)
+    (money : Fintype.card Q<11+2*k+h)
+    (perm : ∀ w : List α,w.length≤k → Function.Injective (ret M e c w))
+    (X : Finset J) (xc : X.card+1=Fintype.card J) (hole : X=univ.erase x)
+    (avoid : ∀ w : List α,w.length≤L →
+        Set.InjOn (ret M e c w) (X : Set J) ∧
+        Set.InjOn (ret M e c v) ((X.image (ret M e c w)) : Set J)) :
+    Invar M e c m {x,y} ∨ ((∀ u : List α,u.length≤k → ret M e c u x=x) ∧ Cell M e c k X) := by
+  let B : Finset J:={x,y}
+  have first (u : List α) (ul : u.length≤k) : ret M e c u x∈B := by
+    exact trackCell M e c v x y xy hit x u (perm u ul) (by
+      rw [←hole];exact (avoid u (by omega)).2)
+  have after (w : List α) (wy : X.image (ret M e c w)=univ.erase y)
+      (u : List α) (ul : u.length≤k) (cost : w.length+1+u.length≤L) : ret M e c u y∈B := by
+    apply trackCell M e c v x y xy hit y u (perm u ul)
+    have fn : ret M e c ((w++[a])++u)=(ret M e c u) ∘ (ret M e c w) := by
+      funext i
+      have step : M.evalFrom (e i) (w++[a])=e (ret M e c w i) := by
+        rw [DFA.evalFrom_of_append]
+        exact entry _
+      change c (M.evalFrom (e i) ((w++[a])++u))=c (M.evalFrom (e (ret M e c w i)) u)
+      rw [DFA.evalFrom_of_append,step]
+    rw [←wy,image_image,←fn]
+    exact (avoid _ (by simp;omega)).2
+
+  by_cases has : ∃ w : List α,w.length≤h ∧ X.image (ret M e c w)=univ.erase y
+  · obtain ⟨w,wl,wy⟩:=has
+    left
+    apply OrbitWindow.reflect M e c m m le_rfl (fun _ len => perm _ (len.trans mk)) B
+    intro i hi u hu
+    change ret M e c u.val i∈B
+    rcases mem_insert.mp hi with rfl|j
+    · exact first u.val (hu.trans mk)
+    rw [mem_singleton.mp j]
+    exact after w wy u.val (hu.trans mk) (by omega)
+  right
+  apply fixedOrbit M reach e c onto x k h kh money perm X xc hole
+  intro w wl i hi
+  obtain ⟨inj,ok⟩:=avoid w (by omega)
+  have sz : (X.image (ret M e c w)).card+1=Fintype.card J := by
+    rwa [card_image_iff.mpr inj]
+  have same : X.image (ret M e c w)=X :=
+    ((omits xy _ hit _ sz ok).resolve_right (fun wy => has ⟨w,wl,wy⟩)).trans hole.symm
+  exact same ▸ mem_image_of_mem (ret M e c w) hi
+
+omit [Fintype Q] [DecidableEq Q] in
+theorem outsideCell (M : DFA α Q) (e : J→Q) (c : Q→J) (k : ℕ)
+    (x : J) (X : Finset J) (hole : X=univ.erase x)
+    (fixed : ∀ u : List α,u.length≤k → ret M e c u x=x)
+    (cell : Cell M e c k X) :
+    ¬ OrbitWindow.Trans M e c k ∧ OrbitWindow.Two M e c k k := by
+  let D:=action M e c k
+  have path (i j : J) (same : i∈X ↔ j∈X) :
+      ∃ w : List (Letter α k),D.evalFrom i w=j := by
+    by_cases h : i∈X
+    · exact cell.2.2.2 _ h _ (same.mp h)
+    have n : j∉X:=fun t => h (same.mpr t)
+    simp only [hole,mem_erase,mem_univ,and_true,not_not] at h n
+    exact ⟨[],h.trans n.symm⟩
+  have closed (U : Finset (Fin 11)) (s : WeightedBallGrowth.Stable D (fun g => g.val.length≤k) U)
+      (i j : J) (hi : i∈U) (hj : j∉U) : ¬(i∈X ↔ j∈X) := by
+    intro eq
+    obtain ⟨w,rfl⟩:=path i j eq
+    apply hj
+    clear hj eq
+    induction w using List.reverseRecOn with
+    | nil => exact hi
+    | append_singleton w g ih =>
+      rw [DFA.evalFrom_of_append]
+      exact s _ ih g g.property
+
+  constructor
+  · intro trans
+    obtain ⟨j,hj⟩:=cell.1
+    exact closed {x} (fun i hi u hu => by
+      rw [mem_singleton.mp hi]
+      exact mem_singleton.mpr (fixed u.val hu))
+      x j (mem_singleton_self _) (by rw [hole] at hj;exact fun e => (mem_erase.mp hj).1 (mem_singleton.mp e))
+      (by
+        obtain ⟨w,eq⟩:=trans x j
+        rw [←eq]
+        clear eq hj
+        induction w using List.reverseRecOn with
+        | nil => exact Iff.rfl
+        | append_singleton w g ih =>
+          rw [DFA.evalFrom_of_append]
+          exact ih.trans (cell.2.2.1 g.val g.property _).symm)
+  intro U Y xn sub yp sx sy
+  obtain ⟨i,hi⟩:=xn
+  obtain ⟨j,hj,nj⟩:=not_subset.mp sub.2
+  obtain ⟨t,nt⟩ : ∃ t,t∉Y:=by by_contra! h;exact yp (eq_univ_of_forall h)
+  have a:=closed U sx i j hi nj
+  have b:=closed Y sy i t (sub.1 hi) nt
+  have z:=closed Y sy j t hj nt
+  tauto
+
+theorem switchOrCell (M : DFA α Q)
+    (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
+    (a : α) (e : J→Q) (c : Q→J) (onto : Function.Surjective c)
+    (entry : ∀ q,M.step q a=e (c q))
+    (v : List α) (x y : J) (xy : x≠y) (hit : ret M e c v x=ret M e c v y)
+    (m k h L : ℕ) (mk : m≤k) (kh : k≤h) (hl : h+m+1≤L)
+    (money : Fintype.card Q<11+2*k+h)
+    (perm : ∀ w : List α,w.length≤k → Function.Injective (ret M e c w))
+    (fail : ¬PairIn M 10 (L+v.length+3)) :
+    Invar M e c m {x,y} ∨ (¬ OrbitWindow.Trans M e c k ∧ OrbitWindow.Two M e c k k) := by
+  have qi : Fintype.card J=11:=Fintype.card_fin _
+  have bad : ¬PairIn M (Fintype.card J-1) (L+v.length+3):=by rw [qi];exact fail
+  obtain ⟨X,xc,inj,avoid⟩:=fullExcept M a e c entry v L (by omega) bad
+  rcases omits xy _ hit X xc inj with hole|hole
+  · exact (orientedCell M reach a e c onto entry v x y xy hit m k h L mk kh hl money perm X xc hole avoid).imp_right
+      (fun p => outsideCell M e c k x X hole p.1 p.2)
+  rw [show ({x,y}:Finset J)={y,x} from pair_comm _ _]
+  exact (orientedCell M reach a e c onto entry v y x xy.symm hit.symm m k h L mk kh hl money perm X xc hole avoid).imp_right
+    (fun p => outsideCell M e c k y X hole p.1 p.2)
+
+end LongReturns.Row56
+
+namespace LongReturns.Window57
+open Finset OrbitWindow SaturatedRows ChromaticFive SplitEleven LowWord.Reuse Window55 Seven56 OddCycle
+open SplitWindow (inc Invar)
+open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+
+set_option maxHeartbeats 1600000 in
+theorem switchPrice75 (M : DFA α Q) (hs : M.IsSynchronizing) (a : α)
+    (size : 64≤Fintype.card Q)
+    (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
+    (e : Fin 11→Q) (c : Q→Fin 11) (ei : Function.Injective e)
+    (onto : Function.Surjective c) (entry : ∀ q,M.step q a=e (c q))
+    (v : List α) (depth : v.length≤(Fintype.card Q-11)/3+1)
+    (bad : ¬Function.Injective (ret M e c v))
+    (earlier : ∀ u : List α,u.length<v.length → Function.Injective (ret M e c u))
+    (hi : Fintype.card Q≤75) (lo : 18≤v.length)
+    (ten : PairIn M 10 (v.length+Fintype.card Q-7-4))
+    (miss : ¬PairIn M 10 (v.length+Fintype.card Q-7-(2*v.length-20))) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧ w.length≤Fintype.card Q+(if Fintype.card Q≤73 then 5255 else 5401) := by
+  let n:=Fintype.card Q
+  let d:=v.length
+  let k:=d-1
+  let L:=n-10-(2*d-20)
+  have perm (u : List α) (ul : u.length≤k) := earlier u (by omega)
+  have fail : ¬PairIn M 10 (L+v.length+3) := by
+    rw [show L+v.length+3=v.length+Fintype.card Q-7-(2*v.length-20) by omega]
+    exact miss
+  have collide : ∃ x y,x≠y ∧ ret M e c v x=ret M e c v y := by
+    unfold Function.Injective at bad
+    push Not at bad
+    obtain ⟨x,y,hit,ne⟩:=bad
+    exact ⟨x,y,ne,hit⟩
+  obtain ⟨x,y,ne,hit⟩:=collide
+  rcases Row56.switchOrCell M reach a e c onto entry v x y ne hit 17 k (L-18) L
+    (by omega) (by omega) (by omega) (by omega) perm fail with st|two
+  · let B : Finset (Fin 11):={x,y}
+    have bc : B.card=2:=card_pair ne
+    have bp : B≠univ:=by intro eq;rw [eq,card_univ,Fintype.card_fin] at bc;omega
+    have price:=(SplitWindow.growBall M reach e c ei onto 17 B
+      (card_pos.mp (by omega)) bp st).trans (card_le_card (SplitWindow.ballInside M e c 17 st))
+    have pen : n+2<11+3*17+(SplitWindow.pool c {x,y}).card := by
+      change n+2<11+3*17+(SplitWindow.pool c B).card
+      omega
+    have via:=fun no => pairCellsOfPrice M reach e c ei onto 17
+      (fun u ul => perm u (by omega)) x y ne st no pen
+    obtain ⟨w,hw,wl⟩:=closedPrice M hs a size reach e c ei onto entry v (by omega) depth bad
+      earlier x y ne hit 4 (by decide) (.inr ten) 17 (by omega) (by omega) (.inr ⟨st,via⟩)
+    exact ⟨w,hw,by split <;> omega⟩
+  obtain ⟨w,hw,wl⟩:=closedPrice M hs a size reach e c ei onto entry v (by omega) depth bad
+      earlier x y ne hit 4 (by decide) (.inr ten) k (by omega) (by omega) (.inl two)
+  exact ⟨w,hw,by split <;> omega⟩
+
+end LongReturns.Window57
+
+namespace LongReturns.Row56
+open Finset ChromaticFive OrbitWindow SaturatedRows SplitWindow
+variable {α Q I : Type} [Fintype I] [DecidableEq I]
+
+theorem risePairAt (M : DFA α Q) (a : α) (e : I→Q) (c : Q→I)
+    (entry : ∀ q,M.step q a=e (c q)) (lo : 3 ≤ Fintype.card I)
+    (v : List α) (x y : I) (xy : x≠y) (hit : ret M e c v x=ret M e c v y)
+    (j m k L : ℕ) (jm : j ≤ m) (mk : m ≤ k) (hl : j+m+1 ≤ L)
+    (perm : ∀ u : List α,u.length ≤ k → Function.Injective (ret M e c u))
+    (st : Invar M e c j {x,y})
+    (fail : ¬PairIn M (Fintype.card I-1) (L+v.length+3)) :
+    (∀ u : List α,u.length ≤ j → ret M e c u x=x) ∨ Invar M e c m {x,y} := by
+  by_cases fx : ∀ u : List α,u.length ≤ j → ret M e c u x=x
+  · exact Or.inl fx
+  right
+  push Not at fx
+  obtain ⟨w,wl,move⟩:=fx
+  have wi:=perm w (wl.trans (jm.trans mk))
+  have right : ret M e c w x=y := by
+    have h:=(st w wl x).mpr (mem_insert_self _ _)
+    exact mem_singleton.mp ((mem_insert.mp h).resolve_left move)
+  have left : ret M e c w y=x := by
+    have h:=(st w wl y).mpr (by simp)
+    exact (mem_insert.mp h).resolve_right (fun t => xy (wi (right.trans (mem_singleton.mp t).symm)))
+  obtain ⟨X,xc,inj,avoid⟩:=fullExcept M a e c entry v L lo fail
+  have both (z : I) (hz : z∈({x,y}:Finset I)) :
+      X=univ.erase z ∨ X.image (ret M e c w)=univ.erase z := by
+    have swap (i : I) : (univ.erase i).image (ret M e c w)=univ.erase (ret M e c w i) := by
+      rw [image_erase wi,image_univ_of_surjective (Finite.surjective_of_injective wi)]
+    rcases omits xy _ hit X xc inj with init|init
+    · rcases mem_insert.mp hz with h|h
+      · exact Or.inl (by rw [h,init])
+      exact Or.inr (by rw [mem_singleton.mp h,init,swap,right])
+    rcases mem_insert.mp hz with h|h
+    · exact Or.inr (by rw [h,init,swap,left])
+    exact Or.inl (by rw [mem_singleton.mp h,init])
+  apply OrbitWindow.reflect M e c m m le_rfl (fun _ ul => perm _ (ul.trans mk))
+  intro z hz g gl
+  let u:=g.val
+  have ul : u.length ≤ m:=gl
+  have ui:=perm u (ul.trans mk)
+  have ok : Set.InjOn (ret M e c v) (((univ.erase z).image (ret M e c u)) : Set I) := by
+    rcases both z hz with init|dest
+    · rw [←init]
+      exact (avoid u (by omega)).2
+    have fn : ret M e c ((w++[a])++u)=(ret M e c u) ∘ (ret M e c w) := by
+      funext t
+      have step : M.evalFrom (e t) (w++[a])=e (ret M e c w t) := by
+        rw [DFA.evalFrom_of_append]
+        exact entry _
+      change c (M.evalFrom (e t) ((w++[a])++u))=c (M.evalFrom (e (ret M e c w t)) u)
+      rw [DFA.evalFrom_of_append,step]
+    rw [←dest,image_image,←fn]
+    exact (avoid _ (by simp;omega)).2
+  rw [image_erase ui,image_univ_of_surjective (Finite.surjective_of_injective ui)] at ok
+  change ret M e c u z∈({x,y}:Finset I)
+  by_contra no
+  have ax : x≠ret M e c u z := fun h => no (h ▸ mem_insert_self _ _)
+  have ay : y≠ret M e c u z := fun h => no (h ▸ (by simp))
+  exact xy (ok (mem_erase.mpr ⟨ax,mem_univ _⟩) (mem_erase.mpr ⟨ay,mem_univ _⟩) hit)
+
+theorem risePair (M : DFA α Q) (a : α) (e : Fin 11→Q) (c : Q→Fin 11)
+    (entry : ∀ q,M.step q a=e (c q))
+    (v : List α) (x y : Fin 11) (xy : x≠y) (hit : ret M e c v x=ret M e c v y)
+    (k L : ℕ) (kk : 16 ≤ k) (hl : 30 ≤ L)
+    (perm : ∀ u : List α,u.length ≤ k → Function.Injective (ret M e c u))
+    (st : Invar M e c 13 {x,y})
+    (fail : ¬PairIn M 10 (L+v.length+3)) :
+    (∀ u : List α,u.length ≤ 13 → ret M e c u x=x) ∨ Invar M e c 16 {x,y} := by
+  exact risePairAt M a e c entry (by rw [Fintype.card_fin];decide)
+    v x y xy hit 13 16 k L (by decide) kk hl perm st (by rw [Fintype.card_fin];exact fail)
+
+end LongReturns.Row56
+
+namespace LongReturns.Window57
+open Finset OrbitWindow SaturatedRows ChromaticFive SplitEleven LowWord.Reuse Window55 Seven56 OddCycle
+open SplitWindow (inc Invar)
+open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+
+open SplitWindow (ball cutCapacity doubleCutCapacity reflectHoles)
+
+def LargePlan (d t h m H : ℕ) : Prop :=
+  13≤d ∧ 12≤ m ∧ m≤d-1 ∧ m≤13 ∧ h+m+1+(d-1)≤64 ∧ h+m<2*(d-1) ∧
+  4≤t ∧ t≤10 ∧ 40*d≤784+18*min t 6 ∧
+  ((m=13 ∧ 17≤d) ∨
+    (m≤H ∧ 2*H+1≤64-h ∧ 74<11+3*m+(64-h-H-1) ∧ 74<11+2*m+2*H ∧
+      46*d+26*H≤1044+19*t))
+
+set_option maxHeartbeats 2800000 in
+set_option maxRecDepth 8192 in
+theorem large74 (M : DFA α Q) (hs : M.IsSynchronizing) (a : α)
+    (size : 64≤Fintype.card Q)
+    (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
+    (e : Fin 11→Q) (c : Q→Fin 11) (ei : Function.Injective e)
+    (onto : Function.Surjective c) (entry : ∀ q,M.step q a=e (c q))
+    (v : List α) (depth : v.length≤(Fintype.card Q-11)/3+1)
+    (bad : ¬Function.Injective (ret M e c v))
+    (earlier : ∀ u : List α,u.length<v.length → Function.Injective (ret M e c u))
+    (r10 : (univ.image (fun q => M.evalFrom q (a::(v++[a])))).card≤10)
+    (eq : Fintype.card Q=74) (t h m H : ℕ) (plan : LargePlan v.length t h m H)
+    (ten : PairIn M 10 (v.length+67-t))
+    (miss : ¬PairIn M 10 (v.length+67-h)) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧ w.length≤5329 := by
+  obtain ⟨lo,bm,md,mt,budget,volume,tl,th,close,cases'⟩:=plan
+  let d:=v.length
+  let k:=d-1
+  let L:=64-h
+  have perm (u : List α) (ul : u.length≤k) := earlier u (by omega)
+  have good (u : List α) (ul : u.length≤ m) := earlier u (by omega)
+  have fail : ¬PairIn M 10 (L+v.length+3) := by
+    rw [show L+v.length+3=v.length+67-h by omega]
+    exact miss
+  have collide : ∃ x y,x≠y ∧ ret M e c v x=ret M e c v y := by
+    unfold Function.Injective at bad
+    push Not at bad
+    obtain ⟨x,y,hit,ne⟩:=bad
+    exact ⟨x,y,ne,hit⟩
+  obtain ⟨x,y,ne,hit⟩:=collide
+  let B:Finset (Fin 11):={x,y}
+  let Via (s : ℕ):= ¬Cell M e c s Bᶜ →
+      ∃ A C : Finset (Fin 11), Cell M e c s A ∧ Cell M e c s C ∧
+      A.card+C.card=9 ∧ Disjoint A C ∧ A ∪ C=Bᶜ
+  have last (s : ℕ) (lb : 12≤ s) (ub : s≤k)
+      (route : (¬Trans M e c s ∧ Two M e c s s) ∨ (Invar M e c s B ∧ Via s)) :
+      ∃ w : List α,M.IsSynchronizingWord w ∧ w.length≤5329 := by
+    obtain ⟨w,hw,wl⟩:=closedPrice M hs a size reach e c ei onto entry v (by omega) depth bad
+      earlier x y ne hit (min t 6) (by omega) (.inr (SplitWindow.relax ten (by omega)))
+      s (by omega) (by omega) route
+    exact ⟨w,hw,by omega⟩
+  rcases Row56.switchOrCell M reach a e c onto entry v x y ne hit m k (L-m-1) L
+    md (by omega) (by omega) (by omega) perm fail with st|two
+  case inr => exact last k (by omega) le_rfl (.inl two)
+  by_cases via : Via m
+  · exact last m bm md (.inr ⟨st,via⟩)
+  have no : ¬Cell M e c m Bᶜ := fun yes => via (fun neg => (neg yes).elim)
+  rcases cases' with ⟨rfl,big⟩|⟨mh,hl,cap,smaller,payable⟩
+  · rcases Row56.risePair M a e c entry v x y ne hit k L (by omega) (by omega)
+        perm st fail with fx|rise
+    · exact (via (pairCells M reach e c ei onto 13 13 le_rfl (by omega)
+        good x y ne fx st)).elim
+    have bc : B.card=2:=card_pair ne
+    have bp : B≠univ:=by intro he;rw [he,card_univ,Fintype.card_fin] at bc;omega
+    have price:=(SplitWindow.growBall M reach e c ei onto 16 B
+      (card_pos.mp (by omega)) bp rise).trans (card_le_card (SplitWindow.ballInside M e c 16 rise))
+    have pen : Fintype.card Q+2<11+3*16+(SplitWindow.pool c {x,y}).card := by
+      change Fintype.card Q+2<11+3*16+(SplitWindow.pool c B).card
+      omega
+    exact last 16 (by decide) (by omega) (.inr ⟨rise,fun out =>
+      pairCellsOfPrice M reach e c ei onto 16 (fun u ul => perm u (by omega))
+        x y ne rise out pen⟩)
+  rcases freeLower M reach e c ei onto m good x y ne st no with parts|mass
+  · exact (via (fun _ => parts)).elim
+  have exit (U : Finset (Fin 11)) (un : U.Nonempty) (up : U≠univ) :
+      ∃ i∈U,∃ u : List α,u.length≤L-H-1 ∧ ret M e c u i∉U := by
+    by_contra! stuck
+    have ctr:=cutCapacity M reach e c onto m (L-H-1) (by omega) good U un up stuck
+    omega
+  obtain ⟨vr,pres⟩:=allPres M a e c entry v x y ne hit (L-H-1) H L (by omega) exit fail
+  have out (U : Finset (Fin 11)) (un : U.Nonempty) (up : U≠univ) (same : x∈U ↔ y∈U) :
+      ∃ i∈U,∃ u : List α,u.length≤H ∧ ret M e c u i∉U := by
+    by_contra! stuck
+    have ui : Invar M e c H U := fun w wl =>
+      reflectHoles _ x y ne (pres w wl) U same (fun i hi => stuck i hi w wl)
+    have ctr:=doubleCutCapacity M reach e c onto m H mh U un up ui
+    omega
+  have price:=quotient9 M a e c ei entry v x y ne hit vr H pres out _ ten
+  have rank : (univ.image (fun q => M.evalFrom q [a])).card≤11 := by
+    have sub : univ.image (fun q => M.evalFrom q [a]) ⊆ univ.image e := by
+      intro t ht
+      obtain ⟨q,_,rfl⟩ := mem_image.mp ht
+      exact mem_image.mpr ⟨c q,mem_univ _,(entry q).symm⟩
+    exact (card_le_card sub).trans (card_image_le.trans (by simp))
+  obtain ⟨z,zl,rz⟩:=Prices56.advance M 10 _ ten _ r10
+  obtain ⟨w,hw,wl⟩:=Prices56.nineCosts M hs (by omega) [a] _ z rank r10 rz _ price
+  simp only [List.length_cons,List.length_append,List.length_nil] at wl zl
+  exact ⟨w,hw,by omega⟩
+
+end LongReturns.Window57
+
+namespace LongReturns.Window57
+open Finset OrbitWindow SaturatedRows ChromaticFive SplitEleven LowWord.Reuse Window55 Seven56 OddCycle
+open SplitWindow (inc Invar)
+open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+
+set_option maxHeartbeats 5000000 in
+set_option maxRecDepth 8192 in
+theorem table74 (d : ℕ) (P : ℕ → Prop) (bot : 10≤d) (top : d≤22)
+    (base : P 0)
+    (easy : ∀ h : ℕ, h≤28 → 33*d≤225+19*h → ¬ P h)
+    (pay : ∀ t h m l H : ℕ, P t → Fits 74 d 5329 t h m l H → P h)
+    (large : ∀ t h m H : ℕ,P t → LargePlan d t h m H → P h) : False := by
+  by_cases small : d≤16
+  · interval_cases d
+    · have p6:=pay 0 6 9 2 22 base (by unfold Fits;decide)
+      exact easy 6 (by decide) (by decide) p6
+    · have p2:=pay 0 2 10 7 19 base (by unfold Fits;decide)
+      have p8:=pay 2 8 10 1 22 p2 (by unfold Fits;decide)
+      exact easy 8 (by decide) (by decide) p8
+    · have p3:=pay 0 3 11 7 18 base (by unfold Fits;decide)
+      have p9:=pay 3 9 11 1 21 p3 (by unfold Fits;decide)
+      exact easy 9 (by decide) (by decide) p9
+    · have p4:=pay 0 4 12 7 17 base (by unfold Fits;decide)
+      exact easy 11 (by decide) (by decide) (large 4 11 12 20 p4 (by unfold LargePlan;decide))
+    · have p4:=pay 0 4 13 8 15 base (by unfold Fits;decide)
+      have p7:=pay 4 7 13 5 17 p4 (by unfold Fits;decide)
+      exact easy 13 (by decide) (by decide) (large 7 13 12 20 p7 (by unfold LargePlan;decide))
+    · have p4:=pay 0 4 14 9 14 base (by unfold Fits;decide)
+      have p9:=pay 4 9 14 4 16 p4 (by unfold Fits;decide)
+      exact easy 15 (by decide) (by decide) (large 9 15 12 20 p9 (by unfold LargePlan;decide))
+    · have p4:=pay 0 4 15 10 15 base (by unfold Fits;decide)
+      have p10:=pay 4 10 15 4 15 p4 (by unfold Fits;decide)
+      exact easy 16 (by decide) (by decide) (large 10 16 13 19 p10 (by unfold LargePlan;decide))
+  have four : P 4 := by
+    by_cases low : d≤19
+    · exact pay 0 4 14 11 0 base
+        ⟨by omega,by omega,by omega,by omega,by omega,by omega,by omega,.inl (by omega)⟩
+    exact pay 0 4 (33-d) 11 0 base
+      ⟨by omega,by omega,by omega,by omega,by omega,by omega,by omega,.inl (by omega)⟩
+  have six:=pay 4 6 14 9 0 four
+    ⟨by omega,by omega,by omega,by omega,by omega,by omega,by omega,.inl (by omega)⟩
+  apply easy (2*d-16) (by omega) (by omega)
+  apply large 6 _ 13 0 six
+  exact ⟨by omega,by omega,by omega,by omega,by omega,by omega,by omega,by omega,by omega,
+    .inl ⟨rfl,by omega⟩⟩
+
+set_option maxHeartbeats 1100000 in
+theorem fromTen (M : DFA α Q) (hs : M.IsSynchronizing) (a : α)
+    (size : 64≤Fintype.card Q)
+    (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
+    (e : Fin 11→Q) (c : Q→Fin 11) (ei : Function.Injective e)
+    (onto : Function.Surjective c) (entry : ∀ q,M.step q a=e (c q))
+    (v : List α) (depth : v.length≤(Fintype.card Q-11)/3+1)
+    (bad : ¬Function.Injective (ret M e c v))
+    (earlier : ∀ u : List α,u.length<v.length → Function.Injective (ret M e c u))
+    (r10 : (univ.image (fun q => M.evalFrom q (a::(v++[a])))).card≤10)
+    (eq : Fintype.card Q=74) (lo : 10≤v.length) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧ w.length≤5329 := by
+  let d:=v.length
+  let P:=fun t : ℕ => PairIn M 10 (d+67-t)
+  have rank : (univ.image (fun q => M.evalFrom q [a])).card≤11 := by
+    have sub : univ.image (fun q => M.evalFrom q [a]) ⊆ univ.image e := by
+      intro t ht
+      obtain ⟨q,_,rfl⟩ := mem_image.mp ht
+      exact mem_image.mpr ⟨c q,mem_univ _,(entry q).symm⟩
+    exact (card_le_card sub).trans (card_image_le.trans (by simp))
+  have base : P 0 := by
+    apply SplitWindow.relax (start M hs _ 10 (by decide) (by omega) r10)
+    simp only [List.length_cons,List.length_append,List.length_nil]
+    omega
+  by_contra slow
+  apply table74 d P lo (by omega) base
+  · intro h hl cost p
+    obtain ⟨w,hw,wl⟩:=Prices56.withTen56 M hs (by omega) [a] _ rank r10 _ p
+    simp only [List.length_cons,List.length_append,List.length_nil] at wl
+    exact slow ⟨w,hw,by omega⟩
+  · intro t h m l H p fit
+    by_contra no
+    apply slow
+    apply pay M hs a size reach e c ei onto entry v depth bad earlier r10 5329 t h m l H
+    · rw [eq];exact fit
+    · rw [show v.length+Fintype.card Q-7-t=d+67-t by omega];exact p
+    · rw [show v.length+Fintype.card Q-7-h=d+67-h by omega];exact no
+  intro t h m H p fit
+  by_contra no
+  exact slow (large74 M hs a size reach e c ei onto entry v depth bad earlier r10 eq t h m H fit p no)
+
+end LongReturns.Window57
+
+namespace LongReturns.Window55
+open Finset SaturatedRows ChromaticFive WeightedBallGrowth OrbitWindow SplitEleven Row56
+open SplitWindow (inc trapped)
+variable {α Q : Type} [Fintype Q]
+
+set_option maxHeartbeats 1300000 in
+theorem cheapTrap (M : DFA α Q) (hs : M.IsSynchronizing)
+    (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
+    (a : α) (e : I→Q) (c : Q→I) (ei : Function.Injective e)
+    (onto : Function.Surjective c) (entry : ∀ q,M.step q a=e (c q))
+    (v : List α) (bad : ¬Function.Injective (ret M e c v))
+    (k L : ℕ) (budget : 2*k+1≤L)
+    (perm : ∀ w : List α,w.length≤k → Function.Injective (ret M e c w))
+    (chain : Two M e c k k) (fail : ¬PairIn M 10 (L+v.length+3))
+    (B : ℕ) (big : v.length+1≤B) (four : PairIn M 4 B) :
+    PairIn M 2 (B+17*(k+1)+Fintype.card Q) ∨ PairIn M 3 (B+Fintype.card Q) := by
+  classical
+  have lo : 3≤Fintype.card I:=by decide
+  unfold Function.Injective at bad
+  push Not at bad
+  obtain ⟨x,y,hit,xy⟩:=bad
+  let F:Finset I:={x,y}
+  have fc : F.card=2:=card_pair xy
+  obtain ⟨X,xc,inj,avoid⟩:=fullExcept M a e c entry v L lo fail
+  obtain ⟨z,hz,eq⟩ : ∃ z∈F,X=univ.erase z := by
+    rcases omits xy _ hit X xc inj with h|h
+    · exact ⟨x,mem_insert_self _ _,h⟩
+    exact ⟨y,by simp [F],h⟩
+  let D:=action M e c k
+  have miss (f : I→I) (fi : Function.Injective f)
+      (ok : Set.InjOn (ret M e c v) ((X.image f) : Set I)) : f z∈F := by
+    rw [eq,image_erase fi,image_univ_of_surjective (Finite.surjective_of_injective fi)] at ok
+    by_contra no
+    have ax : x≠f z := fun h => no (h ▸ mem_insert_self _ _)
+    have ay : y≠f z := fun h => no (h ▸ (by simp [F]))
+    exact xy (ok (mem_erase.mpr ⟨ax,mem_univ _⟩) (mem_erase.mpr ⟨ay,mem_univ _⟩) hit)
+  have stuck (w : List (Letter α k)) (wl : w.length≤2) : D.evalFrom z w∈F := by
+    rcases w with _|⟨u,_|⟨t,_|⟨b,w⟩⟩⟩
+    · exact hz
+    · exact miss _ (perm u.val u.property) (avoid u.val (u.property.trans (by omega))).2
+    · have comp : ret M e c (u.val++[a]++t.val)=(ret M e c t.val) ∘ (ret M e c u.val) := by
+        funext i
+        have step : M.evalFrom (e i) (u.val++[a])=e (ret M e c u.val i) := by
+          rw [DFA.evalFrom_of_append]
+          exact entry _
+        change c (M.evalFrom (e i) ((u.val++[a])++t.val))=c (M.evalFrom (e (ret M e c u.val i)) t.val)
+        rw [DFA.evalFrom_of_append,step]
+      exact miss _ ((perm t.val t.property).comp (perm u.val u.property))
+        (by rw [←comp];exact (avoid _ (by have := u.property;have := t.property;simp;omega)).2)
+    · simp at wl
+  obtain ⟨U,un,uf,closed⟩:=trapped D F fc z stuck
+  have cl : Clique M e B U := by
+    have gate (i : I) (hi : i∈U) : M.evalFrom (e i) (v++[a])=e (ret M e c v x) := by
+      rw [DFA.evalFrom_of_append]
+      have eq : ret M e c v i=ret M e c v x := by
+        rcases mem_insert.mp (uf hi) with rfl|h
+        · rfl
+        rw [mem_singleton.mp h,hit]
+      rw [←eq]
+      exact entry _
+    exact fun i hi j hj => ⟨v++[a],by simpa using big,(gate i hi).trans (gate j hj).symm⟩
+  by_cases across : Cross M e B U
+  · left
+    have small : U.card≤2 := (card_le_card uf).trans fc.le
+    have neg : Uᶜ.Nonempty := by
+      rw [←card_pos,card_compl,Fintype.card_fin]
+      omega
+    have full:=fill M a e c entry k perm chain U un neg (fun i hi b _ => closed _ hi b) _ across
+    have ub : U.card*Uᶜ.card-1≤17 := by
+      rw [card_compl,Fintype.card_fin]
+      interval_cases hU : U.card <;> decide
+    refine pairSign M hs reach a e c onto entry _ U un U Subset.rfl
+      (fun i hi j hj => inc (cl i hi j hj) (by omega)) ?_ ?_
+    · simp [Clique]
+    exact fun i hi j hj => inc (full i hi j hj) (Nat.add_le_add_left (Nat.mul_le_mul_right (k+1) ub) B)
+  exact Or.inr (threeCost M hs reach a e c ei onto entry B four U un cl across)
+end LongReturns.Window55
+
+namespace LongReturns.Seven56
+open Window55
+open SplitEleven
+open Finset SaturatedRows ChromaticFive LowWord.Reuse OrbitWindow
+
+open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+
+private theorem riseMidTrap (M : DFA α Q) (k B : ℕ) (p : PairIn M k B) (b : List α)
+    (rank : (univ.image (fun q => M.evalFrom q b)).card ≤ k) :
+    ∃ u : List α, u.length ≤ b.length+B ∧
+      (univ.image (fun q => M.evalFrom q u)).card ≤ k-1 := by
+  obtain ⟨u,ul,hu⟩ := ChromaticFive.drop M k B p _ rank
+  refine ⟨b++u,by rw [List.length_append];omega,?_⟩
+  simpa [image_image,Function.comp_def,DFA.evalFrom_of_append] using hu
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 4000000 in
+theorem middleTrap (M : DFA α Q) (hs : M.IsSynchronizing) (a : α)
+    (ge : 64≤Fintype.card Q)
+    (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
+    (e : Fin 11→Q) (c : Q→Fin 11) (ei : Function.Injective e)
+    (onto : Function.Surjective c) (entry : ∀ q,M.step q a=e (c q))
+    (v : List α) (bad : ¬Function.Injective (ret M e c v))
+    (earlier : ∀ u : List α,u.length<v.length → Function.Injective (ret M e c u))
+    (lo : (Fintype.card Q-11)/3+1<v.length) (bound : v.length≤(Fintype.card Q-11)/2+1) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧ w.length+367≤76*Fintype.card Q := by
+  let n:=Fintype.card Q
+  let d:=v.length
+  let k:=(n-11)/3+1
+  let s:=ret M e c v
+  let h:=v++[a]
+  have gate (i : Fin 11) : M.evalFrom (e i) h=e (s i):=by simp [h,s,ret,row,DFA.evalFrom_of_append,entry]
+  have hl : h.length=v.length+1:=by simp [h]
+  let u:=a::h
+  let R:=univ.image s
+  have low : R.card≤10:=by
+    have up:=R.card_le_univ
+    by_contra! fail
+    have eq : R.card=(univ : Finset (Fin 11)).card:=by simp at up ⊢;omega
+    exact bad (by simpa [Set.injOn_univ] using (card_image_iff.mp eq : Set.InjOn s (univ : Finset (Fin 11))))
+  have lands (q : Q) : ∃ i∈R,M.evalFrom q u=e i:=by
+    exact ⟨s (c q),mem_image_of_mem _ (mem_univ _),by rw [show u=a::h from rfl,DFA.evalFrom_cons,entry,gate]⟩
+  have ru : (univ.image (fun q => M.evalFrom q u)).card≤10:=by
+    have sub : univ.image (fun q => M.evalFrom q u)⊆R.image e:=by
+      intro p hp
+      obtain ⟨q,_,rfl⟩:=mem_image.mp hp
+      obtain ⟨i,hi,eq⟩:=lands q
+      exact mem_image.mpr ⟨_,hi,eq.symm⟩
+    exact (card_le_card sub).trans (card_image_le.trans low)
+  have ra : (univ.image (fun q => M.evalFrom q [a])).card≤11:=by
+    have sub : univ.image (fun q => M.evalFrom q [a])⊆univ.image e:=by
+      intro p hp
+      obtain ⟨q,_,rfl⟩:=mem_image.mp hp
+      exact mem_image.mpr ⟨c q,mem_univ _, (entry q).symm⟩
+    exact (card_le_card sub).trans (card_image_le.trans (by simp))
+
+  have ul : u.length=d+2:=by simp only [u,List.length_cons,hl,d]
+  have good (w : List α) (h : w.length≤k) := earlier w (h.trans_lt lo)
+
+  have two:=thirds M reach e c k k le_rfl (by rw [Fintype.card_fin];clear * - ge;omega) good
+  let L:=2*k+1
+  let H:=n-11-2*k
+  have route (q : ℕ) (ub : q≤H) (p10 : PairIn M 10 (d+n-7-q))
+      (cases' : q=H ∨ (q=0 ∧ ¬PairIn M 10 (L+v.length+3))) :
+      ∃ w : List α,M.IsSynchronizingWord w ∧ w.length+367≤76*n := by
+    have p9 : PairIn M 9 (d+2*n-14-q) :=
+      SplitWindow.relax (reuse M hs [a] 9 11 8 (by decide) (by omega)
+        (by decide) (by decide) (by decide) ra _ p10) (by rw [List.length_singleton];clear * - ge ub;omega)
+    obtain ⟨base9,bl,br⟩:=riseMidTrap M 10 _ p10 u ru
+    obtain ⟨u8,l8,r8⟩:=riseMidTrap M 9 _ p9 base9 br
+    let Y:=2*d+n-5-q
+    let Z:=3*d+3*n-19-2*q
+    let P:=d+3*n-19-q
+    have l9 : base9.length≤Y := by clear * - ge ub lo bound bl ul;omega
+    have zl : u8.length≤Z := by clear * - ge ub lo bound l8 l9;omega
+    have pbig : n≤P := by clear * - ge ub lo bound;omega
+    have p8 : PairIn M 8 P := SplitWindow.relax (reuse M hs [a] 8 11 6 (by decide) (by clear * - ge;omega)
+      (by decide) (by decide) (by decide) ra _ p9) (by rw [List.length_singleton];clear * - ge ub lo bound;omega)
+    obtain ⟨u7,l7,r7⟩:=riseMidTrap M 8 _ p8 u8 r8
+    have p7 : PairIn M 7 (P+n-3) :=
+      SplitWindow.relax (reuse M hs [a] 7 11 4 (by decide) (by clear * - ge;omega)
+        (by decide) (by decide) (by decide) ra _ p8) (by rw [List.length_singleton];clear * - ge pbig;omega)
+    obtain ⟨u6,l6,r6⟩:=riseMidTrap M 7 _ p7 u7 r7
+    have p6 : PairIn M 6 (P+2*n-4) :=
+      SplitWindow.relax (reuse M hs [a] 6 11 2 (by decide) (by clear * - ge;omega)
+        (by decide) (by decide) (by decide) ra _ p7) (by rw [List.length_singleton];clear * - ge pbig;omega)
+    obtain ⟨u5,l5,r5⟩:=riseMidTrap M 6 _ p6 u6 r6
+    have p5 : PairIn M 5 (P+3*n+d-3) :=
+      SplitWindow.relax (reuse M hs u 5 10 1 (by decide) (by clear * - ge;omega)
+        (by decide) (by decide) (by decide) ru _ p6) (by clear * - ge ul pbig;omega)
+    obtain ⟨u4,l4,r4⟩:=riseMidTrap M 5 _ p5 u5 r5
+    have p4 : PairIn M 4 (P+5*n+d+Y-4) :=
+      SplitWindow.relax (twoWords M hs 4 (by decide) (by clear * - ge;omega) base9 [a] br ra _ p5)
+        (by rw [List.length_singleton];clear * - ge l9 pbig;omega)
+    obtain ⟨u3,l3,r3⟩:=riseMidTrap M 4 _ p4 u4 r4
+    have p3 : PairIn M 3 (2*P+7*n+2*d+Z+Y-4) :=
+      SplitWindow.relax (threeExtra M hs 3 (by decide) (by clear * - ge;omega) u7 u r7 ru _ p4) (by clear * - ge l7 zl ul pbig;omega)
+
+    have pay (t s : ℕ) (h3 : PairIn M 3 t) (h2 : PairIn M 2 s)
+        (ts : Z+P+(P+n-3)+(P+2*n-4)+(P+3*n+d-3)+(P+5*n+d+Y-4)+t+s+367≤76*n) :
+        ∃ w : List α,M.IsSynchronizingWord w ∧ w.length+367≤76*n := by
+      obtain ⟨u2,l2,r2⟩:=riseMidTrap M 3 _ h3 u3 r3
+      obtain ⟨w,wl,hw⟩:=riseMidTrap M 2 _ h2 u2 r2
+      exact ⟨w,sync_of_one M hw,by clear * - ge zl l7 l6 l5 l4 l3 l2 ts wl;omega⟩
+    rcases cases' with top|⟨zero,fail⟩
+    · have prices : ∃ t s : ℕ,PairIn M 3 t ∧ PairIn M 2 s ∧
+          t+s≤2*(2*P+7*n+2*d+Z+Y-4)+3*(k+1)+n := by
+        by_cases tr : Trans M e c k
+        · exact ⟨_,_,p3,primeFinal M a e c entry v bad k lo good tr,by clear * - ge bound lo top;omega⟩
+        exact lastPrices M hs reach a e c ei onto entry k good tr two
+          u ru (by clear * - ge;omega) _ _ _ _ _ p3 p5 p4 p7 p9
+          (by clear * - ge bound lo top;omega) (by clear * - ge bound lo top ul;omega)
+      obtain ⟨t,s,h3,h2,ts⟩:=prices
+      exact pay t s h3 h2 (by clear * - ge bound lo top ts;omega)
+    rcases cheapTrap M hs reach a e c ei onto entry v bad k L le_rfl good two fail _
+      (by clear * - ge lo bound zero;omega) p4 with hit|none
+    · exact pay _ _ p3 hit (by clear * - ge bound lo zero;omega)
+    exact pay _ _ none (OddCycle.ten M hs (by omega) u ru _ _ _ _ none p5 p7 p9)
+      (by clear * - ge bound lo zero ul;omega)
+  by_cases hp : PairIn M 10 (L+v.length+3)
+  · exact route H le_rfl (SplitWindow.relax hp (by clear * - ge bound lo;omega)) (Or.inl rfl)
+  exact route 0 (Nat.zero_le _) (SplitWindow.relax (start M hs u 10 (by decide) (by omega) ru)
+    (by clear * - ge ul;omega)) (Or.inr ⟨rfl,hp⟩)
 
 end LongReturns.Seven56
 
+namespace LongReturns.OrbitWindow
+
+open Finset SaturatedRows ChromaticFive LowWord.Reuse
+open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+
+private theorem advance57Late57 (M : DFA α Q) (k B : ℕ) (p : PairIn M k B)
+    (v : List α) (rank : (univ.image (fun q => M.evalFrom q v)).card≤k) :
+    ∃ y : List α,y.length≤v.length+B ∧ (univ.image (fun q => M.evalFrom q y)).card≤k-1 := by
+  obtain ⟨w,wl,hw⟩ := drop M k B p _ rank
+  refine ⟨v++w,by rw [List.length_append];omega,?_⟩
+  simpa only [image_image,Function.comp_def,DFA.evalFrom_of_append] using hw
+
+set_option maxHeartbeats 4200000 in
+set_option maxRecDepth 4096 in
+theorem late57 (M : DFA α Q) (hs : M.IsSynchronizing)
+    (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
+    (a : α) (e : Fin 11 → Q) (c : Q → Fin 11) (entry : ∀ q,M.step q a=e (c q))
+    (v : List α) (bad : ¬Function.Injective (ret M e c v))
+    (perm : ∀ u : List α,u.length<v.length → Function.Injective (ret M e c u))
+    (hi : v.length≤Fintype.card Q-10) (late : (Fintype.card Q-11)/2+1<v.length)
+    (lower : 71≤Fintype.card Q) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧ w.length+371≤74*Fintype.card Q := by
+  obtain ⟨l,k,lk,small,tr,two,phys,window⟩ := jointMenu M reach e c v bad perm
+    (by rw [Fintype.card_fin];omega) (by rw [Fintype.card_fin];exact late)
+  simp only [Fintype.card_fin] at phys window
+  have onto : Function.Surjective c := by
+    intro i
+    obtain ⟨j,hj⟩ := Finite.surjective_of_injective (perm [] (by simp;omega)) i
+    exact ⟨e j,hj⟩
+  have good (u : List α) (h : u.length≤k) := perm u (h.trans_lt small)
+  obtain ⟨⟨z,zl,rz⟩,p8⟩ := bounds M hs a 11 (by decide) e c entry onto l k lk good tr two v bad
+  let X := univ.image (ret M e c v)
+  have low : X.card≤11-1 := by
+    have up := X.card_le_univ
+    by_contra! fail
+    have eq : (univ.image (ret M e c v)).card=(univ : Finset (Fin 11)).card := by
+      change X.card=_
+      rw [card_univ,Fintype.card_fin]
+      rw [Fintype.card_fin] at up
+      omega
+    exact bad (by simpa [Set.injOn_univ] using card_image_iff.mp eq)
+  have gate (i : Fin 11) : M.evalFrom (e i) (v++[a])=e (ret M e c v i) := by
+    rw [DFA.evalFrom_of_append]
+    exact entry _
+  let x := a::(v++[a])
+  have lands (q : Q) : ∃ i∈X,M.evalFrom q x=e i :=
+    ⟨_,mem_image_of_mem _ (mem_univ (c q)),by unfold x;rw [DFA.evalFrom_cons,entry,gate]⟩
+  obtain ⟨first,_⟩ := turns M a e c entry (by simp) l k lk good tr two v bad
+  rw [Fintype.card_fin] at first
+  obtain ⟨y,Y,yl,lowY,landsY⟩ := continueAt M e (11-1) _ (by omega) first x X low lands
+  have project (w : List α) (W : Finset (Fin 11))
+      (inside : ∀ q,∃ i∈W,M.evalFrom q w=e i) :
+      (univ.image (fun q => M.evalFrom q w)).card≤W.card := by
+    have sub : univ.image (fun q => M.evalFrom q w) ⊆ W.image e := by
+      intro t ht
+      obtain ⟨q,_,rfl⟩ := mem_image.mp ht
+      obtain ⟨i,hi,eq⟩ := inside q
+      exact mem_image.mpr ⟨i,hi,eq.symm⟩
+    exact (card_le_card sub).trans card_image_le
+  have xl : x.length=v.length+2 := by simp [x]
+  have rx : (univ.image (fun q => M.evalFrom q x)).card≤10 := (project _ _ lands).trans low
+  have ry : (univ.image (fun q => M.evalFrom q y)).card≤9 := (project _ _ landsY).trans (by omega)
+  have r11 : (univ.image (fun q => M.evalFrom q [a])).card≤11 :=
+    (project [a] univ (fun q => ⟨c q,mem_univ _,entry q⟩)).trans (by simp)
+  let d := v.length
+  let n := Fintype.card Q
+  let K := k+1
+  let L := l+1
+  let T := min (2*K+3*L) (3*K+L)
+  unfold toll at p8 zl
+  have p8' : PairIn M 8 (d+n+T-4) := SplitWindow.relax p8 (by omega)
+  obtain ⟨z7,l7,r7⟩ := advance57Late57 M 8 _ p8' z rz
+  have p7 : PairIn M 7 (d+2*n+T-7) :=
+    SplitWindow.relax (reuse M hs [a] 7 11 4 (by decide) (by omega) (by decide)
+      (by decide) (by decide) r11 _ p8') (by rw [List.length_singleton];omega)
+  obtain ⟨z6,l6,r6⟩ := advance57Late57 M 7 _ p7 z7 r7
+  have p6 : PairIn M 6 (d+3*n+T-8) :=
+    SplitWindow.relax (reuse M hs [a] 6 11 2 (by decide) (by omega) (by decide)
+      (by decide) (by decide) r11 _ p7) (by rw [List.length_singleton];omega)
+  obtain ⟨z5,l5,r5⟩ := advance57Late57 M 6 _ p6 z6 r6
+  have p5 : PairIn M 5 (2*d+4*n+T-7) :=
+    SplitWindow.relax (reuse M hs x 5 10 1 (by decide) (by omega)
+      (by decide) (by decide) (by decide) rx _ p6) (by omega)
+  obtain ⟨z4,l4,r4⟩ := advance57Late57 M 5 _ p5 z5 r5
+  let D := 4*d+K+L+T+6*n-5
+  have p4 : PairIn M 4 D :=
+    SplitWindow.relax (Seven56.twoWords M hs 4 (by decide) (by omega) y [a] ry r11 _ p5)
+      (by rw [List.length_singleton];omega)
+  obtain ⟨z3,l3,r3⟩ := advance57Late57 M 4 _ p4 z4 r4
+  let B := 9*d+2*K+2*L+3*T+9*n-5
+  have p3 : PairIn M 3 B :=
+    SplitWindow.relax (Seven56.threeExtra M hs 3 (by decide) (by omega) z7 x r7 rx _ p4) (by omega)
+  have head : z3.length+27≤12*d+2*K+2*L+6*T+16*n := by omega
+  have goodL (u : List α) (h : u.length≤l) := good u (h.trans lk)
+  have prices : ∃ s : ℕ,PairIn M 2 s ∧ z3.length+B+s+371≤74*n := by
+    by_cases connected : Trans M e c l
+    · exact ⟨_,primeFinal M a e c entry v bad l (by omega) goodL connected,by omega⟩
+    obtain ⟨U,pos,neg,stable⟩:=partition M e c l k connected
+    have coll : ∃ i j : Fin 11,i≠j ∧ ret M e c v i=ret M e c v j := by
+      by_contra! avoid
+      exact bad (fun i j eq => by by_contra ne; exact avoid i j ne eq)
+    obtain ⟨i,j,ij,hit⟩:=coll
+    have ed : Cheap M (v.length+1) (e i) (e j) :=
+      ⟨v++[a],by simp,by rw [gate,gate,hit]⟩
+    refine ⟨n+d+9*K+29*L,?_,by omega⟩
+    intro f _
+    refine ⟨0,1,by decide,?_⟩
+    obtain ⟨w,wl,h⟩:=twoTail M a e c entry (by decide) k good tr U pos neg l lk stable two
+      _ i j ij ed (f 0) (f 1)
+    have ub : U.card*Uᶜ.card-1≤29 := by
+      have cc:=U.card_le_univ
+      rw [card_compl,Fintype.card_fin]
+      rw [Fintype.card_fin] at cc
+      interval_cases hU : U.card <;> decide
+    have := Nat.mul_le_mul_right (l+1) ub
+    simp only [Fintype.card_fin] at wl
+    exact ⟨w,by omega,h⟩
+  obtain ⟨s,h2,ts⟩:=prices
+  obtain ⟨z2,l2,r2⟩ := advance57Late57 M 3 _ p3 z3 r3
+  obtain ⟨w,wl,hw⟩ := advance57Late57 M 2 _ h2 z2 r2
+  exact ⟨w,sync_of_one M hw,by omega⟩
+
+end LongReturns.OrbitWindow
+
+namespace LongReturns.Window57
+open Finset SaturatedRows OrbitWindow
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+
+def Short (N : ℕ) : Prop :=
+  ∀ {α Q : Type} [Fintype Q] [DecidableEq Q] (M : DFA α Q), M.IsSynchronizing →
+    ∀ (a : α), 64≤Fintype.card Q → Fintype.card Q≤N →
+    (∀ x y : Q,∃ w : List α,M.evalFrom x w=y) →
+    ∀ (e : Fin 11→Q) (c : Q→Fin 11), Function.Injective e → Function.Surjective c →
+    (∀ q,M.step q a=e (c q)) → ∀ (v : List α), ¬Function.Injective (ret M e c v) →
+    (∀ u : List α,u.length<v.length → Function.Injective (ret M e c u)) →
+    (univ.image (fun q => M.evalFrom q (a::(v++[a])))).card≤10 →
+    v.length≤(Fintype.card Q-11)/3+1 →
+    ∃ w : List α,M.IsSynchronizingWord w ∧ w.length+(N-Fintype.card Q)≤(N-1)^2
+
+end LongReturns.Window57
+
+namespace LongReturns.Window57
+open Finset OrbitWindow SaturatedRows ChromaticFive SplitEleven LowWord.Reuse Window55 Seven56 OddCycle
+open SplitWindow (inc Invar)
+open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+
+set_option maxHeartbeats 3800000 in
+set_option maxRecDepth 4096 in
+theorem linearShort (M : DFA α Q) (hs : M.IsSynchronizing) (a : α)
+    (size : 64≤Fintype.card Q)
+    (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
+    (e : Fin 11→Q) (c : Q→Fin 11) (ei : Function.Injective e)
+    (onto : Function.Surjective c) (entry : ∀ q,M.step q a=e (c q))
+    (v : List α) (depth : v.length≤(Fintype.card Q-11)/3+1)
+    (bad : ¬Function.Injective (ret M e c v))
+    (earlier : ∀ u : List α,u.length<v.length → Function.Injective (ret M e c u))
+    (r10 : (univ.image (fun q => M.evalFrom q (a::(v++[a])))).card≤10)
+    (B : ℕ) (room : (Fintype.card Q≤76 ∧ Fintype.card Q+5549≤B) ∨
+      (77≤Fintype.card Q ∧ 5776+152*(Fintype.card Q-77)≤B)) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧ w.length≤B := by
+  let n:=Fintype.card Q
+  let d:=v.length
+  let Goal:=∃ w : List α,M.IsSynchronizingWord w ∧ w.length≤B
+  let P:=fun t : ℕ => PairIn M 10 (d+n-7-t)
+  have rank : (univ.image (fun q => M.evalFrom q [a])).card≤11 := by
+    have sub : univ.image (fun q => M.evalFrom q [a]) ⊆ univ.image e := by
+      intro t ht
+      obtain ⟨q,_,rfl⟩ := mem_image.mp ht
+      exact mem_image.mpr ⟨c q,mem_univ _,(entry q).symm⟩
+    exact (card_le_card sub).trans (card_image_le.trans (by simp))
+  have base : P 0 := by
+    apply SplitWindow.relax (start M hs _ 10 (by decide) (by omega) r10)
+    simp only [List.length_cons,List.length_append,List.length_nil]
+    omega
+  have enough (h : ℕ) (small : 33*d+73*n≤B+298+19*h) (hl : h≤d) (p : P h) : Goal := by
+    obtain ⟨w,hw,wl⟩:=Prices56.withTen56 M hs (by omega) [a] _ rank r10 _ p
+    simp only [List.length_cons,List.length_append,List.length_nil] at wl
+    exact ⟨w,hw,by omega⟩
+  by_cases done : 33*d+73*n≤B+298
+  · exact enough 0 (by omega) (by omega) base
+  have bottom : 12≤d := by omega
+  have close (t h m l H : ℕ) (p : P t) (fit : Fits n d B t h m l H) (q : ¬P h) : Goal :=
+    pay M hs a size reach e c ei onto entry v depth bad earlier r10 B t h m l H fit p q
+  have usePrice (t h m l H : ℕ) (p : P t) (small : 33*d+73*n≤B+298+19*h)
+      (fit : Fits n d B t h m l H) : Goal := by
+    by_cases q : P h
+    · exact enough h small (by have := fit.2.1;omega) q
+    exact close t h m l H p fit q
+  by_cases first : d≤16
+  · have plan : ∃ h l H : ℕ, 33*d+73*n≤B+298+19*h ∧ Fits n d B 0 h (d-1) l H := by
+      interval_cases d
+      · refine ⟨2,8,25,by omega,?_⟩
+        unfold Fits
+        refine ⟨by omega,by omega,by omega,by omega,by omega,by omega,by omega,.inr ?_⟩
+        exact ⟨by omega,by omega,by omega,by omega,by omega⟩
+      · refine ⟨3,8,23,by omega,?_⟩
+        unfold Fits
+        refine ⟨by omega,by omega,by omega,by omega,by omega,by omega,by omega,.inr ?_⟩
+        exact ⟨by omega,by omega,by omega,by omega,by omega⟩
+      · refine ⟨5,7,22,by omega,?_⟩
+        unfold Fits
+        refine ⟨by omega,by omega,by omega,by omega,by omega,by omega,by omega,.inr ?_⟩
+        exact ⟨by omega,by omega,by omega,by omega,by omega⟩
+      · refine ⟨7,6,20,by omega,?_⟩
+        unfold Fits
+        refine ⟨by omega,by omega,by omega,by omega,by omega,by omega,by omega,.inr ?_⟩
+        exact ⟨by omega,by omega,by omega,by omega,by omega⟩
+      · refine ⟨9,5,18,by omega,?_⟩
+        unfold Fits
+        refine ⟨by omega,by omega,by omega,by omega,by omega,by omega,by omega,.inr ?_⟩
+        exact ⟨by omega,by omega,by omega,by omega,by omega⟩
+    obtain ⟨h,l,H,small,fit⟩:=plan
+    exact usePrice 0 h (d-1) l H base small fit
+  by_cases four : P 4
+  · by_cases edge : d=17
+    · apply usePrice 4 11 16 4 0 four (by omega)
+      exact ⟨by omega,by omega,by omega,by omega,by omega,by omega,by omega,.inl (by omega)⟩
+    apply usePrice 4 (d-3) 17 1 0 four (by omega)
+    exact ⟨by omega,by omega,by omega,by omega,by omega,by omega,by omega,.inl (by omega)⟩
+  exact close 0 4 14 11 0 base
+    ⟨by omega,by omega,by omega,by omega,by omega,by omega,by omega,.inl (by omega)⟩ four
+
+end LongReturns.Window57
+
+namespace LongReturns.Window57
+open Finset OrbitWindow SaturatedRows ChromaticFive SplitEleven LowWord.Reuse Window55 Seven56 OddCycle
+open SplitWindow (inc Invar)
+open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+
+set_option maxHeartbeats 3800000 in
+set_option maxRecDepth 4096 in
+theorem price75 (M : DFA α Q) (hs : M.IsSynchronizing) (a : α)
+    (size : 64≤Fintype.card Q)
+    (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
+    (e : Fin 11→Q) (c : Q→Fin 11) (ei : Function.Injective e)
+    (onto : Function.Surjective c) (entry : ∀ q,M.step q a=e (c q))
+    (v : List α) (depth : v.length≤(Fintype.card Q-11)/3+1)
+    (bad : ¬Function.Injective (ret M e c v))
+    (earlier : ∀ u : List α,u.length<v.length → Function.Injective (ret M e c u))
+    (r10 : (univ.image (fun q => M.evalFrom q (a::(v++[a])))).card≤10)
+    (hi : Fintype.card Q≤75) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧ w.length≤Fintype.card Q+(if Fintype.card Q≤73 then 5255 else 5401) := by
+  let B:=Fintype.card Q+(if Fintype.card Q≤73 then 5255 else 5401)
+  have budget : (Fintype.card Q≤73 ∧ B=Fintype.card Q+5255) ∨ B=Fintype.card Q+5401 := by
+    unfold B
+    split <;> omega
+  let n:=Fintype.card Q
+  let d:=v.length
+  let Goal:=∃ w : List α,M.IsSynchronizingWord w ∧ w.length≤B
+  let P:=fun t : ℕ => PairIn M 10 (d+n-7-t)
+  have rank : (univ.image (fun q => M.evalFrom q [a])).card≤11 := by
+    have sub : univ.image (fun q => M.evalFrom q [a]) ⊆ univ.image e := by
+      intro t ht
+      obtain ⟨q,_,rfl⟩ := mem_image.mp ht
+      exact mem_image.mpr ⟨c q,mem_univ _,(entry q).symm⟩
+    exact (card_le_card sub).trans (card_image_le.trans (by simp))
+  have base : P 0 := by
+    apply SplitWindow.relax (start M hs _ 10 (by decide) (by omega) r10)
+    simp only [List.length_cons,List.length_append,List.length_nil]
+    omega
+  have enough (h : ℕ) (small : 33*d+73*n≤B+298+19*h) (hl : h≤d) (p : P h) : Goal := by
+    obtain ⟨w,hw,wl⟩:=Prices56.withTen56 M hs (by omega) [a] _ rank r10 _ p
+    simp only [List.length_cons,List.length_append,List.length_nil] at wl
+    exact ⟨w,hw,by omega⟩
+  by_cases done : 33*d+73*n≤B+298
+  · exact enough 0 (by omega) (by omega) base
+  have bottom : 10≤d := by omega
+  have close (t h m l H : ℕ) (p : P t) (fit : Fits n d B t h m l H) (q : ¬P h) : Goal :=
+    pay M hs a size reach e c ei onto entry v depth bad earlier r10 B t h m l H fit p q
+  have usePrice (t h m l H : ℕ) (p : P t) (small : 33*d+73*n≤B+298+19*h)
+      (fit : Fits n d B t h m l H) : Goal := by
+    by_cases q : P h
+    · exact enough h small (by have := fit.2.1;omega) q
+    exact close t h m l H p fit q
+  by_cases first : d≤14
+  · have plan : ∃ h l H : ℕ, 33*d+73*n≤B+298+19*h ∧ Fits n d B 0 h (d-1) l H := by
+      interval_cases d
+      · refine ⟨2,6,21,by omega,?_⟩
+        unfold Fits
+        refine ⟨by omega,by omega,by omega,by omega,by omega,by omega,by omega,.inr ?_⟩
+        exact ⟨by omega,by omega,by omega,by omega,by omega⟩
+      · refine ⟨4,5,20,by omega,?_⟩
+        unfold Fits
+        refine ⟨by omega,by omega,by omega,by omega,by omega,by omega,by omega,.inr ?_⟩
+        exact ⟨by omega,by omega,by omega,by omega,by omega⟩
+      · refine ⟨6,4,20,by omega,?_⟩
+        unfold Fits
+        refine ⟨by omega,by omega,by omega,by omega,by omega,by omega,by omega,.inr ?_⟩
+        exact ⟨by omega,by omega,by omega,by omega,by omega⟩
+      · refine ⟨7,4,19,by omega,?_⟩
+        unfold Fits
+        refine ⟨by omega,by omega,by omega,by omega,by omega,by omega,by omega,.inr ?_⟩
+        exact ⟨by omega,by omega,by omega,by omega,by omega⟩
+      · by_cases lowN : Fintype.card Q≤73
+        · refine ⟨9,3,17,by omega,?_⟩
+          unfold Fits
+          refine ⟨by omega,by omega,by omega,by omega,by omega,by omega,by omega,.inr ?_⟩
+          exact ⟨by omega,by omega,by omega,by omega,by omega⟩
+        refine ⟨9,3,18,by omega,?_⟩
+        unfold Fits
+        refine ⟨by omega,by omega,by omega,by omega,by omega,by omega,by omega,.inr ?_⟩
+        exact ⟨by omega,by omega,by omega,by omega,by omega⟩
+    obtain ⟨h,l,H,small,fit⟩:=plan
+    exact usePrice 0 h (d-1) l H base small fit
+  by_cases four : P 4
+  · by_cases e15 : d=15
+    · apply usePrice 4 11 14 2 18 four (by omega)
+      refine ⟨by omega,by omega,by omega,by omega,by omega,by omega,by omega,.inr ?_⟩
+      exact ⟨by omega,by omega,by omega,by omega,by omega⟩
+    by_cases e16 : d=16
+    · apply usePrice 4 13 15 1 17 four (by omega)
+      refine ⟨by omega,by omega,by omega,by omega,by omega,by omega,by omega,.inr ?_⟩
+      exact ⟨by omega,by omega,by omega,by omega,by omega⟩
+    by_cases e17 : d=17
+    · apply usePrice 4 14 16 1 0 four (by omega)
+      exact ⟨by omega,by omega,by omega,by omega,by omega,by omega,by omega,.inl (by omega)⟩
+    by_cases cut : P (2*d-20)
+    · obtain ⟨w,hw,wl⟩:=Prices56.withTen56 M hs (by omega) [a] _ rank r10 _ cut
+      simp only [List.length_cons,List.length_append,List.length_nil] at wl
+      exact ⟨w,hw,by omega⟩
+    exact switchPrice75 M hs a size reach e c ei onto entry v depth bad earlier hi
+      (by omega) four cut
+  exact close 0 4 14 9 0 base
+    ⟨by omega,by omega,by omega,by omega,by omega,by omega,by omega,.inl (by omega)⟩ four
+
+theorem short75 : Short 75 := by
+  intro α Q inst dec M hs a lo hi reach e c ei onto entry v bad earlier r10 depth
+  obtain ⟨w,hw,wl⟩:=price75 M hs a lo reach e c ei onto entry v depth bad earlier r10 hi
+  split at wl <;> exact ⟨w,hw,by norm_num;omega⟩
+
+end LongReturns.Window57
+
+namespace LongReturns.Window57
+open Finset OrbitWindow SaturatedRows ChromaticFive SplitEleven LowWord.Reuse Window55 Seven56 OddCycle
+open SplitWindow (inc Invar)
+open OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+
+theorem short74 : Short 74 := by
+  intro α Q inst dec M hs a lo hi reach e c ei onto entry v bad earlier r10 depth
+  by_cases eq : Fintype.card Q=74
+  · have sol : ∃ w : List α,M.IsSynchronizingWord w ∧ w.length≤5329 := by
+      by_cases first : v.length≤9
+      · exact bottom74 M hs a lo reach e c ei onto entry v depth bad earlier r10 eq first
+      exact fromTen M hs a lo reach e c ei onto entry v depth bad earlier r10 eq (by omega)
+    obtain ⟨w,hw,wl⟩:=sol
+    exact ⟨w,hw,by norm_num;omega⟩
+  obtain ⟨w,hw,wl⟩:=price75 M hs a lo reach e c ei onto entry v depth bad earlier r10 (by omega)
+  rw [if_pos (by omega : Fintype.card Q≤73)] at wl
+  exact ⟨w,hw,by norm_num;omega⟩
+
+end LongReturns.Window57
+
+namespace LongReturns.Window57
+open Finset CommonCore
+variable {I : Type} [Fintype I] [DecidableEq I]
+
+def StrongPush (R : ℕ→I→I→Prop) :=
+  ∀ m : ℕ,∀ U : Finset I,U.Nonempty → U≠univ →
+    ∃ (g : I→I) (i : I), i∈U ∧ g i∉U ∧ Function.Injective g ∧
+      ∀ a b,R m (g a) (g b) → R (m+1) a b
+noncomputable def touching (R : I→I→Prop) : Finset I := by
+  classical
+  exact univ.filter (fun i => ∃ j,i≠j ∧ (R i j ∨ R j i))
+def shortLayers (h : ℕ) := h*(h+1)/2+min h 2
+end LongReturns.Window57
+
+namespace LongReturns.Window57
+open Finset CommonCore ChromaticFive
+variable {α Q I : Type} [Fintype I] [DecidableEq I]
+
+omit [Fintype I] [DecidableEq I] in
+def Fibre (M : DFA α Q) (p : Q→I) (C : ℕ) (x y : I) : Prop :=
+  ∀ i j : Q,p i=x → p j=y → Cheap M C i j
+
+def FibreShift (M : DFA α Q) (p : Q→I) (H : ℕ) : Prop :=
+  ∀ U : Finset I,U.Nonempty → U≠univ →
+    ∃ (u : List α) (g : I→I) (i : I),u.length≤H ∧
+      (∀ q : Q,p (M.evalFrom q u)=g (p q)) ∧ i∈U ∧ g i∉U ∧ (∀ j,g j=g i → j=i)
+end LongReturns.Window57
+
+namespace LongReturns.Window57
+open Finset CommonCore ChromaticFive OrbitWindow SaturatedRows
+variable {α Q I : Type} [Fintype I] [DecidableEq I]
+
+def PermShift (M : DFA α Q) (p : Q→I) (H : ℕ) : Prop :=
+  ∀ U : Finset I,U.Nonempty → U≠univ →
+    ∃ (u : List α) (g : I→I) (i : I),u.length≤H ∧
+      (∀ q : Q,p (M.evalFrom q u)=g (p q)) ∧ i∈U ∧ g i∉U ∧ Function.Injective g
+end LongReturns.Window57
+
+namespace LongReturns.SquareBarrier
+open Finset Seven56 CommonCore
+
+abbrev V := Fin 11
+
+def block (i : V) : Finset V := {i,i+1,i+2}
+def R (i j : V) : Prop := ¬Disjoint (block i) (block j)
+def base : Finset V := {0,1,3,4,6,7,9}
+def certs : Finset (Finset V) :=
+  {{0,3,6},{0,3,7},{0,4,7},{1,4,7},{1,4,9},{1,6,9},{3,6,9}}
+def shift (a : V) (Y : Finset V) := Y.image (fun x => a+x)
+end LongReturns.SquareBarrier
+
+namespace LongReturns.Window55
+open Finset OrbitWindow SplitWindow SaturatedRows
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+
+private def PieceThirdPrice (M : DFA α Q) (e : Fin 11 → Q) (c : Q → Fin 11) (k : ℕ)
+    (S : Finset (Fin 11)) := S.Nonempty ∧ S≠univ ∧ Invar M e c k S
+end LongReturns.Window55
+
+namespace LongReturns.Window57
+open Finset OrbitWindow SaturatedRows ChromaticFive SplitEleven LowWord.Reuse Window55 Seven56
+variable {α Q : Type} [Fintype Q] [DecidableEq Q]
+
+set_option maxHeartbeats 2800000 in
+theorem component74 (M : DFA α Q) (hs : M.IsSynchronizing) (a : α)
+    (rank : (univ.image (fun x => M.step x a)).card=11)
+    (reach : ∀ x y : Q,∃ w : List α,M.evalFrom x w=y)
+    (ge : 11≤Fintype.card Q) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧ w.length≤Window54.cap 74 (Fintype.card Q) := by
+  let n:=Fintype.card Q
+  have floor : (if n<74 then 5328 else 5329+146*(n-74))≤Window54.cap 74 (Fintype.card Q) := by
+    split
+    · rename_i h
+      rw [Window54.cap,if_pos h]
+      decide
+    · exact Window54.line 74 n (by decide) (by omega)
+  obtain ⟨e,c,ei,onto,entry,v,vd,bad,earlier,small⟩:=OrbitWindow.first M hs a 11 (by decide) rank
+  by_cases late : (n-11)/2+1<v.length
+  · by_cases big : 71≤n
+    · obtain ⟨w,hw,wl⟩:=late57 M hs reach a e c entry v bad earlier (by omega) late big
+      exact ⟨w,hw,by split at floor <;> omega⟩
+    obtain ⟨w,hw,wl⟩:=late56Final M hs reach a e c entry v bad earlier (by omega) late ge
+    exact ⟨w,hw,by split at floor <;> omega⟩
+  by_cases low : n<64
+  · obtain ⟨w,hw,wl⟩:=Prices56.elevenExtraTwo M hs ge [a] _ rank.le small
+    simp only [List.length_append,List.length_cons,List.length_nil] at wl
+    exact ⟨w,hw,by split at floor <;> omega⟩
+  have large : 64≤n:=by omega
+  by_cases mid : (n-11)/3+1<v.length
+  · obtain ⟨w,hw,wl⟩:=middleTrap M hs a large reach e c ei onto entry v bad earlier mid (by omega)
+    exact ⟨w,hw,by split at floor <;> omega⟩
+  have early : v.length≤(n-11)/3+1:=by omega
+  by_cases last : n≤74
+  · obtain ⟨w,hw,wl⟩:=short74 M hs a large last reach e c ei onto entry v bad earlier small early
+    norm_num at wl
+    exact ⟨w,hw,by split at floor <;> omega⟩
+  by_cases next : n=75
+  · obtain ⟨w,hw,wl⟩:=short75 M hs a large next.le reach e c ei onto entry v bad earlier small early
+    norm_num at wl
+    rw [Window54.cap,if_neg (by omega),show Fintype.card Q=75 from next]
+    exact ⟨w,hw,by norm_num;omega⟩
+  apply linearShort M hs a large reach e c ei onto entry v early bad earlier small
+  by_cases sm : n=76
+  · left
+    refine ⟨sm.le,?_⟩
+    rw [Window54.cap,if_neg (by omega),show Fintype.card Q=76 from sm]
+    decide
+  have up:=Window54.line 77 n (by decide) (by omega)
+  rw [Window54.cap,if_neg (by omega)] at up
+  right
+  rw [Window54.cap,if_neg (by omega)]
+  exact ⟨by omega,by omega⟩
+
+theorem direct74 (M : DFA α Q) (hs : M.IsSynchronizing) (a : α)
+    (rank : (univ.image (fun x => M.step x a)).card≤11)
+    (ge : 74≤Fintype.card Q) :
+    ∃ w : List α,M.IsSynchronizingWord w ∧ w.length≤(Fintype.card Q-1)^2 := by
+  let n:=Fintype.card Q
+  have floor:=Window54.line 74 (Fintype.card Q) (by decide) ge
+  rw [Window54.cap,if_neg (by omega)] at floor
+  refine RankSplice.assemble M hs a 11 (Fintype.card Q) rfl rank (Window54.cap 74) (fun m => 73*m-354) _
+    (fun D h => component74 D h a) ?_ ?_ ?_ ?_ ?_ ?_
+  · intro I inst dec D h r geI
+    by_cases big : 11≤Fintype.card I
+    · obtain ⟨w,hw,wl⟩:=Prices56.tenExtraLong D h big [a] r
+      rw [List.length_singleton] at wl
+      exact ⟨w,hw,by omega⟩
+    obtain ⟨w,hw,wl⟩:=Prices56.ten D h geI [a] r
+    rw [List.length_singleton] at wl
+    exact ⟨w,hw,by omega⟩
+  · rw [Window54.cap,if_neg (by omega)]
+  · omega
+  · intro m lt pos
+    rw [Window54.cap]
+    split
+    · omega
+    · have e : (m-1)^2 < (Fintype.card Q-1)^2 := by
+        have l : m-1<Fintype.card Q-1 := by omega
+        nlinarith
+      omega
+  · intro m lt pos
+    omega
+  · omega
+
+end LongReturns.Window57
+
 theorem OMA.solution : OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1_H2_R1.H3 := by
   intro α Q inst dec M hs a
-  exact LongReturns.Seven56.elevenFrom79 M hs a
+  exact LongReturns.Window57.direct74 M hs a
