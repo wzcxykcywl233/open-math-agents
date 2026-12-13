@@ -3,48 +3,57 @@ import OMAReductions.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1
 /-!
 # A reduction using odd cycles and two independent low-rank words
 
-H1 and H2 price single words and pairs using odd-size collision costs.
-H3 gives five sufficient letter-rank conditions, with a sharper budget
+H1 prices single words and pairs using odd-size collision costs.
+H2 and H3 give five sufficient letter-rank conditions, with a sharper budget
 on 34 states. H4 is the residual strongly connected case, still open.
-Based on sections 51–54 of cerny-proof-notes by @wzcxykcywl233.
+Based on sections 51–55 of cerny-proof-notes by @wzcxykcywl233.
 -/
 namespace OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1_H2_R1
 open Finset
 
 def H1 : Prop :=
-  ∀ {α Q : Type} [Fintype Q] [DecidableEq Q] (M : DFA α Q),
+  (∀ {α Q : Type} [Fintype Q] [DecidableEq Q] (M : DFA α Q),
     M.IsSynchronizing → ∀ (b : List α) (L : ℕ),
     let n := Fintype.card Q
     let rank := fun v : List α => (univ.image (fun q => M.evalFrom q v)).card
-    ((6≤n ∧ rank b≤6 ∧ 18*b.length+17*n≤L+62) ∨
-     (7≤n ∧ rank b≤7 ∧ 28*b.length+27*n≤L+119) ∨
-     (8≤n ∧ rank b≤8 ∧ 41*b.length+40*n≤L+202) ∨
-     (9≤n ∧ rank b≤9 ∧ 61*b.length+60*n≤L+351) ∨
-     (10≤n ∧ rank b≤10 ∧ 87*b.length+86*n≤L+564) ∨
-     (11≤n ∧ rank b≤11 ∧ 125*b.length+124*n≤L+915)) →
-    ∃ w : List α, M.IsSynchronizingWord w ∧ w.length ≤ L
-
-def H2 : Prop :=
-  ∀ {α Q : Type} [Fintype Q] [DecidableEq Q] (M : DFA α Q),
+    ((6≤n ∧ rank b≤6 ∧ 17*b.length+16*n≤L+57) ∨
+     (7≤n ∧ rank b≤7 ∧ 27*b.length+26*n≤L+114) ∨
+     (8≤n ∧ rank b≤8 ∧ 40*b.length+39*n≤L+195) ∨
+     (9≤n ∧ rank b≤9 ∧ 60*b.length+59*n≤L+344) ∨
+     (10≤n ∧ rank b≤10 ∧ 86*b.length+85*n≤L+555) ∨
+     (11≤n ∧ rank b≤11 ∧ 119*b.length+118*n≤L+865)) →
+    ∃ w : List α, M.IsSynchronizingWord w ∧ w.length ≤ L) ∧
+  (∀ {α Q : Type} [Fintype Q] [DecidableEq Q] (M : DFA α Q),
     M.IsSynchronizing → ∀ (b u : List α) (L : ℕ),
     let n := Fintype.card Q
     let rank := fun v : List α => (univ.image (fun q => M.evalFrom q v)).card
-    ((6≤n ∧ rank b≤6 ∧ rank u≤5 ∧ 6*b.length+6*u.length+11*n≤L+32) ∨
-     (7≤n ∧ rank b≤7 ∧ rank u≤6 ∧ 8*b.length+10*u.length+17*n≤L+59) ∨
+    ((6≤n ∧ rank b≤6 ∧ rank u≤5 ∧ 7*b.length+5*u.length+11*n≤L+32) ∨
+     (7≤n ∧ rank b≤7 ∧ rank u≤6 ∧ 7*b.length+10*u.length+16*n≤L+54) ∨
+     (8≤n ∧ rank b≤8 ∧ rank u≤7 ∧ 16*b.length+12*u.length+27*n≤L+111) ∨
+     (9≤n ∧ rank b≤9 ∧ rank u≤8 ∧ 20*b.length+20*u.length+39*n≤L+184) ∨
+     (10≤n ∧ rank b≤10 ∧ rank u≤9 ∧ 36*b.length+25*u.length+60*n≤L+330) ∨
+     (11≤n ∧ rank b≤11 ∧ rank u≤10 ∧ 47*b.length+36*u.length+82*n≤L+505) ∨
+     (6≤n ∧ rank b≤6 ∧ rank u≤5 ∧ 6*b.length+6*u.length+11*n≤L+32) ∨
      (8≤n ∧ rank b≤8 ∧ rank u≤7 ∧ 15*b.length+13*u.length+27*n≤L+111) ∨
-     (9≤n ∧ rank b≤9 ∧ rank u≤8 ∧ 21*b.length+20*u.length+40*n≤L+191) ∨
-     (10≤n ∧ rank b≤10 ∧ rank u≤9 ∧ 35*b.length+26*u.length+60*n≤L+330) ∨
-     (11≤n ∧ rank b≤11 ∧ rank u≤10 ∧ 49*b.length+38*u.length+86*n≤L+535)) →
-    ∃ w : List α, M.IsSynchronizingWord w ∧ w.length ≤ L
+     (10≤n ∧ rank b≤10 ∧ rank u≤9 ∧ 35*b.length+26*u.length+60*n≤L+330)) →
+    ∃ w : List α, M.IsSynchronizingWord w ∧ w.length ≤ L)
+
+def H2 : Prop :=
+  ∀ {α Q : Type} [Fintype Q] [DecidableEq Q] (M : DFA α Q),
+    M.IsSynchronizing → ∀ a : α,
+    let n := Fintype.card Q
+    let r := (univ.image (fun q => M.step q a)).card
+    ((r≤7 ∧ 20≤n) ∨ (r≤8 ∧ 31≤n) ∨ (r≤9 ∧ 47≤n) ∨ (r≤10 ∧ 67≤n)) →
+    ∃ w : List α, M.IsSynchronizingWord w ∧
+      w.length ≤ (if n=34 ∧ r≤8 then 1030 else (n-1)^2)
 
 def H3 : Prop :=
   ∀ {α Q : Type} [Fintype Q] [DecidableEq Q] (M : DFA α Q),
     M.IsSynchronizing → ∀ a : α,
     let n := Fintype.card Q
     let r := (univ.image (fun q => M.step q a)).card
-    ((r≤7 ∧ 20≤n) ∨ (r≤8 ∧ 31≤n) ∨ (r≤9 ∧ 47≤n) ∨ (r≤10 ∧ 67≤n) ∨ (r≤11 ∧ 96≤n)) →
-    ∃ w : List α, M.IsSynchronizingWord w ∧
-      w.length ≤ (if n=34 ∧ r≤8 then 1030 else (n-1)^2)
+    r≤11 → 89≤n →
+    ∃ w : List α, M.IsSynchronizingWord w ∧ w.length ≤ (n-1)^2
 
 def H4 : Prop :=
   ∀ {α Q : Type} [Fintype Q] [DecidableEq Q] (M : DFA α Q),
@@ -68,23 +77,26 @@ def H4 : Prop :=
       (31≤n → 9≤letterRank a) ∧
       (47≤n → 10≤letterRank a) ∧
       (67≤n → 11≤letterRank a) ∧
-      (96≤n → 12≤letterRank a)) →
-    (∀ b : List α, ¬((rank b≤6 ∧ 18*b.length+17*n≤B+62) ∨
-     (rank b≤7 ∧ 28*b.length+27*n≤B+119) ∨
-     (rank b≤8 ∧ 41*b.length+40*n≤B+202) ∨
-     (rank b≤9 ∧ 61*b.length+60*n≤B+351) ∨
-     (rank b≤10 ∧ 87*b.length+86*n≤B+564) ∨
-     (rank b≤11 ∧ 125*b.length+124*n≤B+915))) →
-    (∀ b u : List α, ¬((rank b≤6 ∧ rank u≤5 ∧ 6*b.length+6*u.length+11*n≤B+32) ∨
-     (rank b≤7 ∧ rank u≤6 ∧ 8*b.length+10*u.length+17*n≤B+59) ∨
+      (89≤n → 12≤letterRank a)) →
+    (∀ b : List α, ¬((rank b≤6 ∧ 17*b.length+16*n≤B+57) ∨
+     (rank b≤7 ∧ 27*b.length+26*n≤B+114) ∨
+     (rank b≤8 ∧ 40*b.length+39*n≤B+195) ∨
+     (rank b≤9 ∧ 60*b.length+59*n≤B+344) ∨
+     (rank b≤10 ∧ 86*b.length+85*n≤B+555) ∨
+     (rank b≤11 ∧ 119*b.length+118*n≤B+865))) →
+    (∀ b u : List α, ¬((rank b≤6 ∧ rank u≤5 ∧ 7*b.length+5*u.length+11*n≤B+32) ∨
+     (rank b≤7 ∧ rank u≤6 ∧ 7*b.length+10*u.length+16*n≤B+54) ∨
+     (rank b≤8 ∧ rank u≤7 ∧ 16*b.length+12*u.length+27*n≤B+111) ∨
+     (rank b≤9 ∧ rank u≤8 ∧ 20*b.length+20*u.length+39*n≤B+184) ∨
+     (rank b≤10 ∧ rank u≤9 ∧ 36*b.length+25*u.length+60*n≤B+330) ∨
+     (rank b≤11 ∧ rank u≤10 ∧ 47*b.length+36*u.length+82*n≤B+505) ∨
+     (rank b≤6 ∧ rank u≤5 ∧ 6*b.length+6*u.length+11*n≤B+32) ∨
      (rank b≤8 ∧ rank u≤7 ∧ 15*b.length+13*u.length+27*n≤B+111) ∨
-     (rank b≤9 ∧ rank u≤8 ∧ 21*b.length+20*u.length+40*n≤B+191) ∨
-     (rank b≤10 ∧ rank u≤9 ∧ 35*b.length+26*u.length+60*n≤B+330) ∨
-     (rank b≤11 ∧ rank u≤10 ∧ 49*b.length+38*u.length+86*n≤B+535))) →
+     (rank b≤10 ∧ rank u≤9 ∧ 35*b.length+26*u.length+60*n≤B+330))) →
     ∃ w : List α, M.IsSynchronizingWord w ∧ w.length ≤ B
 
 theorem main : H1 → H2 → H3 → H4 → OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1.H2 := by
-  intro one two letter rest α Q inst dec M n hs reach pairs low three seven _ five
+  intro words letter eleven rest α Q inst dec M n hs reach pairs low three seven _ five
   by_contra slow
   apply slow
   refine rest M n hs reach pairs low three seven five ?_ ?_ ?_
@@ -106,12 +118,12 @@ theorem main : H1 → H2 → H3 → H4 → OMA.R_CernyConjecture_cerny_conjectur
     · intro ge; by_contra! small
       exact no (Or.inr (Or.inr (Or.inl ⟨by omega, ge⟩)))
     · intro ge; by_contra! small
-      exact no (Or.inr (Or.inr (Or.inr (Or.inl ⟨by omega, ge⟩))))
+      exact no (Or.inr (Or.inr (Or.inr ⟨by omega, ge⟩)))
     · intro ge; by_contra! small
-      exact no (Or.inr (Or.inr (Or.inr (Or.inr (⟨by omega, ge⟩)))))
+      exact slow (eleven M hs a (by omega) ge)
   · intro b pay
     apply slow
-    apply one M hs b ((Fintype.card Q-1)^2)
+    apply words.1 M hs b ((Fintype.card Q-1)^2)
     rcases pay with h | h | h | h | h | h
     · exact Or.inl ⟨by omega,h⟩
     · exact Or.inr (Or.inl ⟨by omega,h⟩)
@@ -121,13 +133,16 @@ theorem main : H1 → H2 → H3 → H4 → OMA.R_CernyConjecture_cerny_conjectur
     · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (⟨by omega,h⟩)))))
   · intro b u pay
     apply slow
-    apply two M hs b u ((Fintype.card Q-1)^2)
-    rcases pay with h | h | h | h | h | h
+    apply words.2 M hs b u ((Fintype.card Q-1)^2)
+    rcases pay with h | h | h | h | h | h | h | h | h
     · exact Or.inl ⟨by omega,h⟩
     · exact Or.inr (Or.inl ⟨by omega,h⟩)
     · exact Or.inr (Or.inr (Or.inl ⟨by omega,h⟩))
     · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨by omega,h⟩)))
     · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨by omega,h⟩))))
-    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (⟨by omega,h⟩)))))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨by omega,h⟩)))))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨by omega,h⟩))))))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨by omega,h⟩)))))))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (⟨by omega,h⟩))))))))
 
 end OMA.R_CernyConjecture_cerny_conjecture_R1_H1_R1_H2_R1_H2_R1_H2_R1
